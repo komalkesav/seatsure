@@ -38,6 +38,18 @@ Around it: register and login, reading a train and its seat map, a script that f
 - **Hints vs trusting the planner.** Measured, not guessed: in the first full run, MongoDB reused a plan it had picked while seats were free, so every "sold out" claim read all 1,000 held seats. Splitting the claim and pinning each step's index halved mongod's CPU for the same load.
 - **Native driver vs Mongoose.** The claim uses an update pipeline (`$dateAdd` on `$$NOW`). The native driver passes it through as written.
 
+## The claim's query plan
+
+From `scripts/explain-claim.ts` (full output in `results/stage3/explain-claim.txt`), on a journey of 1,000 seats. Keys and documents read per claim:
+
+| Train state | Step 1: free seat, index (journeyId, class, status, coach, number) | Step 2: run-out hold, index (status, holdExpiresAt) | First version: one `$or` query, planner's choice |
+|---|---|---|---|
+| All free | 1 | 0 | 1 |
+| Half held | 1 | 0 | 501 |
+| All held, none run out | 0 | 0 | 0 (fresh plan; under load the cached plan read 1,000) |
+
+Neither step scans the collection. Step 2's 0 comes from MongoDB turning `$expr: { $lte: ['$holdExpiresAt', '$$NOW'] }` into index bounds.
+
 ## What can go wrong
 
 - **The API is the bottleneck.** On the owner's laptop, one Node process handled 250 attempts per second cleanly and was saturated by 400 per second. The 3,333 per second of scenario A was far beyond it: k6 could send only about 30,000 of the 200,000 attempts in the minute, and over 6,000 connections were refused. Correctness held anyway. The fix is not in this stage: the waiting queue (stage 5) lets in only what the system can take, and more API processes are a decision for the owner.

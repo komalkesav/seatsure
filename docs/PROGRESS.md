@@ -81,6 +81,11 @@ Decisions changed (with the owner's OK): none. For the owner to confirm, changes
 - Dev and test MongoDB is 8.2.6 (mongodb-memory-server's default); docker-compose says 7.0.
 
 Open problems:
+- `docs/PERFORMANCE.md` appeared during this stage (not written in this session; left uncommitted for the owner). Against it:
+  - Rule 2 ("one database round trip for the claim") conflicts with the two-step claim, which makes two round trips when nothing is free. Measured trade-off in RESULTS-stage3.md. The owner decides: keep the split, or go back to one `$or` query. The stage 5 sold-out flag (rule 1) would skip both steps once a train is sold out.
+  - Rule 3 (explain the claim, output in the stage notes): done, `docs/notes/stage-3.md`.
+  - Rule 6 (size `maxPoolSize` from measurement): not done; the driver default (100) was used.
+  - Rejection cost (how fast a "sold out" is answered) was not measured on its own: k6 latency covers all outcomes together, though in a4 14,000 of 15,000 answers were "sold out".
 - The single API process is the bottleneck at about 380 attempts per second on this laptop. Options: profile it; run several API processes (`node:cluster`, no new dependency), which clashes with "Socket.io inside one API process" until the Socket.io Redis adapter (optional later) is added; or accept it and let the stage 5 queue admit fewer than that per second.
 - Coach names sort as text, so seats fill S1, S10, S2, ... The seat map in stage 6 should sort coaches by number.
 - The MongoDB driver (7.8) loads Node's `os` module with a dynamic `import()`, which Jest's sandbox blocks; the test helper passes `runtimeAdapters: { os }`. Any new test that makes its own `MongoClient` must do the same.
