@@ -4,14 +4,17 @@ Each section says what to build and why. Anything marked "to verify" must be che
 
 ## 1. Atomic seat claim
 
-One `findOneAndUpdate` on the `seats` collection. MongoDB applies a single-document update atomically, so two requests cannot both take the same seat.
+A `findOneAndUpdate` on the `seats` collection. MongoDB applies a single-document update atomically, so two requests cannot both take the same seat.
 
-- Filter: same `journeyId` and `class`, and either `status: 'free'`, or `status: 'held'` with an expired hold. Express "expired" with `$expr: { $lte: ['$holdExpiresAt', '$$NOW'] }` so the database clock decides, not the API server's clock.
+- Two steps, each one atomic `findOneAndUpdate` (changed in stage 3, see below):
+  1. Filter: same `journeyId` and `class`, `status: 'free'`. Hint the index `(journeyId, class, status, coach, number)`: the first free seat in order is its first entry.
+  2. Only if step 1 found nothing: same `journeyId` and `class`, `status: 'held'` with a run-out hold, written as `$expr: { $lte: ['$holdExpiresAt', '$$NOW'] }` so the database clock decides, not the API server's clock. Hint the index `(status, holdExpiresAt)`; MongoDB turns the `$expr` into index bounds, so this reads nothing when no hold has run out.
 - Update: an update pipeline (array form) that sets `status: 'held'`, `heldBy`, `bookingId`, `payStarted: false` and `holdExpiresAt` to `$$NOW` plus the hold length (`$dateAdd`).
-- Sort: by seat number so seats fill in order. Returns the updated document, or null when none match.
-- Null means sold out. Return 409.
+- Sort: by coach and seat number so seats fill in order. Returns the document as it was before the update (to see whether a run-out hold was taken over, whose booking must then be marked expired), or null when none match.
+- Null from both steps means sold out. Return 409.
 - Needs MongoDB 5.0 or newer (`$dateAdd`). Use the 7.x image. Using the native driver avoids the casting surprises Mongoose has with pipeline updates.
-- Contention note (to measure): when thousands of requests chase the "first free seat", they fight over one document. If the load test shows this is slow, try starting each request at a different coach (for example by user id) so they hit different documents. Do this only if measurement shows a problem.
+- Why two steps (measured, RESULTS-stage3.md): the first version was one query with `$or` (free, or held and run out). Under load MongoDB reused a plan it had cached while seats were free, so every "sold out" claim read all 1,000 held seats; mongod's CPU halved after the split. The hints stop a plan cached in one phase of the rush from being reused in another.
+- Contention note (still to measure): when thousands of requests chase the "first free seat", they fight over one document. In stage 3 the API process, not this, was the limit. If a later run shows it, try starting each request at a different coach (for example by user id) so they hit different documents.
 
 ## 2. One seat per user per journey (booking first)
 
@@ -22,7 +25,7 @@ Create the booking before claiming the seat.
 3. If no seat: set the booking `active: false`, status `cancelled`, return 409.
 4. If the process dies between steps 1 and 2, the booking has no seat. The sweeper cancels `pending_payment` bookings that have no seat after one minute.
 
-Idempotency: the client sends an `Idempotency-Key` header. A repeat with the same key returns the original result instead of creating a second booking (unique index on userId and key).
+Idempotency: the client must send an `Idempotency-Key` header (8 to 100 characters; 400 without one). A repeat with the same key returns the booking it made (200) instead of creating a second one (unique index on userId and key). A repeat that arrives while the first is still claiming gets 409 `in_progress`; a repeat of a request that found the train sold out gets 409 `sold_out` again; the same key for a different journey or class gets 422.
 
 ## 3. Hold expiry
 
@@ -30,7 +33,8 @@ Idempotency: the client sends an `Idempotency-Key` header. A repeat with the sam
 - Lazy release: an expired hold already counts as claimable in the claim filter, so a seat is never stuck.
 - Sweeper: every 5 seconds, find seats with `status: 'held'` and `holdExpiresAt <= now`, release them (or promote the waitlist, section 8), mark their booking `expired` and `active: false`, and emit live updates. The sweeper exists so the seat counts and the seat map stay correct when nobody is claiming.
 - Do not use a MongoDB TTL index for this. A TTL index deletes documents; it does not reset them.
-- Hold length: 10 minutes in config for the real app, 10 seconds in tests and load tests (config, not hard-coded).
+- Hold length: 10 minutes in config for the real app, 10 seconds in tests (config, not hard-coded). Scenario A uses 10 minutes, so every seat granted is still held when the verifier reads the database; a load test of holds running out needs the short hold.
+- The sweeper also closes a `pending_payment` booking older than one minute that no seat points to (a crash between the booking write and the claim, or a run-out seat taken over before its old booking was marked). It is marked `cancelled` if it never had a seat, `expired` if it had one.
 
 ## 4. Payment window
 

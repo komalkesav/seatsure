@@ -1,0 +1,79 @@
+﻿verify exit code: 0
+{
+  "journeyId": "6aea12ad4b49a6cc33790794",
+  "totalSeats": 1000,
+  "seats": {
+    "held": 1000
+  },
+  "liveBookings": 1000,
+  "bookings": {
+    "cancelled": 22125,
+    "pending_payment": 1000
+  },
+  "checks": [
+    {
+      "invariant": "I1",
+      "what": "seats claimed by more than one live booking",
+      "found": 0,
+      "ok": true
+    },
+    {
+      "invariant": "I1",
+      "what": "held or confirmed seats whose booking is not live or not the holder’s",
+      "found": 0,
+      "ok": true
+    },
+    {
+      "invariant": "I2",
+      "what": "confirmed bookings without a confirmed seat pointing back",
+      "found": 0,
+      "ok": true
+    },
+    {
+      "invariant": "I3",
+      "what": "held + confirmed seats beyond the seats in the journey",
+      "found": 0,
+      "ok": true
+    },
+    {
+      "invariant": "I4",
+      "what": "users with more than one live booking",
+      "found": 0,
+      "ok": true
+    },
+    {
+      "invariant": "-",
+      "what": "live bookings with no seat pointing to them",
+      "found": 0,
+      "ok": true
+    }
+  ],
+  "indexUse": {
+    "seats": {
+      "status_1_holdExpiresAt_1": 22136,
+      "journeyId_1_class_1_status_1_coach_1_number_1": 23126,
+      "journeyId_1_coach_1_number_1": 2,
+      "_id_": 1000,
+      "bookingId_1": 3
+    },
+    "bookings": {
+      "razorpayPaymentId_1": 0,
+      "one_live_booking_per_journey": 0,
+      "createdAt_1": 11,
+      "_id_": 23126,
+      "userId_1_idempotencyKey_1": 0
+    }
+  }
+}
+{
+    "label":  "a3-400ps",
+    "attempts":  24000,
+    "durationS":  60,
+    "holdSeconds":  600,
+    "journeyId":  "6aea12ad4b49a6cc33790794",
+    "wallSeconds":  64.5,
+    "apiCpuSeconds":  68.7,
+    "apiPeakWorkingSetMB":  289,
+    "mongodCpuSeconds":  83.2,
+    "mongodPeakWorkingSetMB":  221
+}

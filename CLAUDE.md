@@ -15,12 +15,12 @@ A train ticket booking app for the moment bookings open (Tatkal-style), when a h
 
 ## What already exists (test harness, not the app)
 
-Files in the repo root: server-naive.js, server-fixed.js, loadgen.js, verify.js, verify-fixed.js, run-baseline.sh, run-fixed.sh, RESULTS.md, RESULTS-stage2.md, results/.
+Files in `harness/` (moved there at the start of stage 3): server-naive.js, server-fixed.js, loadgen.js, verify.js, verify-fixed.js, run-baseline.sh, run-fixed.sh, RESULTS.md, RESULTS-stage2.md, results/.
 
 - Stage 1 showed the naive server issuing 9,101 confirmations for 1,000 seats (778 seats sold more than once).
 - Stage 2 showed an atomic claim and expiring holds issuing exactly 1,000 with no duplicates.
 - Both ran on Redis as a stand-in for MongoDB, with simulated payment and assumed pay timings. Read the "does not show" sections in the RESULTS files; they still apply to those numbers.
-- At the start of stage 3, move these files into `harness/` with `git mv`. Do not edit their results.
+- Do not edit their results.
 
 ## Decisions already made (do not change without asking the owner)
 

@@ -19,12 +19,15 @@
 - `journeys`: trainNumber, trainName, from, to, departure, classes with price in paise, `rush` flag (queue on or off), `seq` counter for live-update ordering.
 - `seats`: journeyId, class, coach, number, `status` (`free`, `held`, `confirmed`), heldBy, bookingId, holdExpiresAt, payStarted.
   - Unique index on (journeyId, coach, number).
-  - Index on (journeyId, class, status) for the claim.
-  - Index on (status, holdExpiresAt) for the sweeper.
+  - Index on (journeyId, class, status, coach, number) for the claim's first step (the sort fields are in the index, so the first free seat in order is its first entry).
+  - Index on (status, holdExpiresAt) for the claim's second step and the sweeper.
+  - Index on bookingId, to find a booking's seat (cancel, sweeper, my bookings).
 - `bookings`: userId, journeyId, seatId, `status` (`pending_payment`, `confirmed`, `expired`, `cancelled`, `refunded`), `active` (true while pending_payment or confirmed), razorpayOrderId, razorpayPaymentId, amount, idempotencyKey, createdAt.
   - Unique partial index on (userId, journeyId) where `active` is true. This is what stops one user taking several seats.
   - Unique index on (userId, idempotencyKey).
   - Unique sparse index on razorpayPaymentId.
+  - Index on createdAt where status is `pending_payment`, for the sweeper's look for dead bookings.
+  - Also stores `class`. `seatId` is null until the claim succeeds.
 - `waitlist`: journeyId, class, userId, joinedAt, `status` (`waiting`, `promoting`, `done`, `left`). Unique on (journeyId, class, userId).
 - `webhookEvents`: eventId (unique), type, receivedAt. Used to ignore repeated deliveries.
 

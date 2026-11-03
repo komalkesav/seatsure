@@ -1,0 +1,12 @@
+﻿{
+    "label":  "a3-400ps",
+    "attempts":  24000,
+    "durationS":  60,
+    "holdSeconds":  600,
+    "journeyId":  "6aea12ad4b49a6cc33790794",
+    "wallSeconds":  64.5,
+    "apiCpuSeconds":  68.7,
+    "apiPeakWorkingSetMB":  289,
+    "mongodCpuSeconds":  83.2,
+    "mongodPeakWorkingSetMB":  221
+}
