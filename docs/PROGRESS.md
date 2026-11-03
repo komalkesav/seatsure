@@ -8,8 +8,8 @@ Update this at the end of every stage. A feature goes under "verified" only when
 |---|---|---|
 | 1 | Naive server and load test (Redis stand-in) | Done and verified (harness/RESULTS.md) |
 | 2 | Atomic claim and expiring holds (Redis stand-in) | Done and verified (harness/RESULTS-stage2.md) |
-| 3 | Core on MongoDB | Done, except the 200,000-in-60-s load line: this laptop handled at most about 34,000 of them, and measured MongoDB cost per attempt says it cannot reach it (RESULTS-stage3.md) |
-| 4 | Razorpay payment | Not started |
+| 3 | Core on MongoDB | Done and accepted by the owner (2026-11-03). The 200,000-in-60-s rush moved to stage 8 (RESULTS-stage3.md) |
+| 4 | Razorpay payment | In progress |
 | 5 | Queue, rate limits, bot blocking | Not started |
 | 6 | Frontend | Not started |
 | 7 | Live updates and waitlist | Not started |
@@ -69,7 +69,7 @@ Done, not verified:
 - The `waitlist` and `webhookEvents` indexes exist but nothing uses them yet.
 
 Not done:
-- **Scenario A at 200,000 attempts in 60 s** as STAGES.md says: k6 sent only about 30,000 of them with one API process (a1, a2) and 34,089 with 3 workers (a5). The invariants held for those, but the line is not met. mongod used 2.8 to 4.6 CPU ms per attempt, so 3,333 per second would need about 9 to 15 cores for mongod alone: this laptop cannot meet the line with any number of API processes. It needs a bigger machine (stage 9's EC2 is small too), or a cheaper path for sold-out attempts (stage 5's sold-out flag skips MongoDB), or the line reworded to what was measured. Owner to decide.
+- **Scenario A at 200,000 attempts in 60 s** as STAGES.md says: k6 sent only about 30,000 of them with one API process (a1, a2) and 34,089 with 3 workers (a5). The invariants held for those, but the line is not met. mongod used 2.8 to 4.6 CPU ms per attempt, so 3,333 per second would need about 9 to 15 cores for mongod alone: this laptop cannot meet the line with any number of API processes. The owner accepted stage 3 on that basis and moved the full-rush target to stage 8, with the queue and sold-out flag in front (STAGES.md).
 - Where the API's CPU goes per request (about 2.8 ms at 250 per second with one process): not profiled.
 - Only 3 workers were measured; 2 and 4 were not.
 
@@ -86,8 +86,8 @@ For the owner to confirm, other changes to MICRO_DESIGN made in this stage:
 - Dev and test MongoDB is 8.2.6 (mongodb-memory-server's default); docker-compose says 7.0.
 
 Open problems:
-- `docs/PERFORMANCE.md` appeared during this stage (not written in this session; left uncommitted for the owner). Against it:
-  - Rule 2 ("one database round trip for the claim"): the owner chose to keep the two-step claim (two round trips when nothing is free). Rule 2's text still says one; update it when PERFORMANCE.md is committed. The stage 5 sold-out flag (rule 1) would skip both steps once a train is sold out.
+- `docs/PERFORMANCE.md` was added by the owner during this stage. Against it:
+  - Rule 2: the owner kept the two-step claim and reworded the rule to match (PERFORMANCE.md is now committed).
   - Rule 3 (explain the claim, output in the stage notes): done, `docs/notes/stage-3.md`.
   - Rule 6 (size `maxPoolSize` from measurement): not done; the driver default (100) was used.
   - Rejection cost (how fast a "sold out" is answered) was not measured on its own: k6 latency covers all outcomes together, though in a4 14,000 of 15,000 answers were "sold out".
