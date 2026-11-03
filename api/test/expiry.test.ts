@@ -36,6 +36,20 @@ describe('holds run out, get swept, and can be cancelled', () => {
     expect(again.body.error).toBe('sold_out');
   });
 
+  test('free seats go first; a run-out hold is taken only when none are left', async () => {
+    const journeyId = await seedJourney(t.db, { coaches: 1, seatsPerCoach: 2 });
+    const [alice, bob, carol] = newUsers(3);
+    const first = await book(t, alice!, journeyId);
+    await t.c.seats.updateOne({ _id: new ObjectId(first.body.booking.seat.id as string) }, { $set: { holdExpiresAt: past() } });
+
+    const second = await book(t, bob!, journeyId);
+    const third = await book(t, carol!, journeyId);
+
+    expect(second.body.booking.seat.number).toBe(2);
+    expect(third.status).toBe(201);
+    expect(third.body.booking.seat.id).toBe(first.body.booking.seat.id);
+  });
+
   test('a hold that has not run out is never taken', async () => {
     const journeyId = await seedJourney(t.db, { coaches: 1, seatsPerCoach: 1 });
     const [alice, bob] = newUsers(2);

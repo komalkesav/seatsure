@@ -1,0 +1,12 @@
+﻿{
+    "label":  "a1",
+    "attempts":  200000,
+    "durationS":  60,
+    "holdSeconds":  600,
+    "journeyId":  "6aea0f35125913a7e1e45700",
+    "wallSeconds":  65.9,
+    "apiCpuSeconds":  65.1,
+    "apiPeakWorkingSetMB":  374,
+    "mongodCpuSeconds":  168.5,
+    "mongodPeakWorkingSetMB":  221
+}

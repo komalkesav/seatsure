@@ -105,7 +105,25 @@ async function main(): Promise<void> {
     ];
     for (const c of checks) c.ok = c.found === 0;
 
-    const report = { journeyId: journeyId.toHexString(), totalSeats, seats: seatCounts, liveBookings, bookings: bookingCounts, checks };
+    // How often each index was used since the collection was created (the run
+    // script resets the database first), to see which plan the claim really took.
+    const indexUse = async (name: 'seats' | 'bookings') =>
+      Object.fromEntries(
+        (await db.collection(name).aggregate<{ name: string; accesses: { ops: number } }>([{ $indexStats: {} }]).toArray()).map((s) => [
+          s.name,
+          s.accesses.ops,
+        ]),
+      );
+
+    const report = {
+      journeyId: journeyId.toHexString(),
+      totalSeats,
+      seats: seatCounts,
+      liveBookings,
+      bookings: bookingCounts,
+      checks,
+      indexUse: { seats: await indexUse('seats'), bookings: await indexUse('bookings') },
+    };
     if (json) console.log(JSON.stringify(report, null, 2));
     else {
       console.log(`journey ${report.journeyId}: ${totalSeats} seats`);

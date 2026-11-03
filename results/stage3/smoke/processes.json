@@ -1,0 +1,12 @@
+﻿{
+    "label":  "smoke",
+    "attempts":  2000,
+    "durationS":  10,
+    "holdSeconds":  600,
+    "journeyId":  "6aea0f15dd3a195ecb863a4b",
+    "wallSeconds":  13.1,
+    "apiCpuSeconds":  7.7,
+    "apiPeakWorkingSetMB":  167,
+    "mongodCpuSeconds":  10.6,
+    "mongodPeakWorkingSetMB":  177
+}

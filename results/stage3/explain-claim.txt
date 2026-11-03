@@ -1,0 +1,52 @@
+﻿
+all free
+  step 1, free seat:    {
+  plan: 'UPDATE <- LIMIT <- FETCH <- IXSCAN(journeyId_1_class_1_status_1_coach_1_number_1)',
+  keysExamined: 1,
+  docsExamined: 1
+}
+  step 2, run-out hold: {
+  plan: 'UPDATE <- SORT <- FETCH <- IXSCAN(status_1_holdExpiresAt_1)',
+  keysExamined: 0,
+  docsExamined: 0
+}
+  first version ($or):  {
+  plan: 'UPDATE <- LIMIT <- FETCH <- IXSCAN(journeyId_1_coach_1_number_1)',
+  keysExamined: 1,
+  docsExamined: 1
+}
+half held
+  step 1, free seat:    {
+  plan: 'UPDATE <- LIMIT <- FETCH <- IXSCAN(journeyId_1_class_1_status_1_coach_1_number_1)',
+  keysExamined: 1,
+  docsExamined: 1
+}
+  step 2, run-out hold: {
+  plan: 'UPDATE <- SORT <- FETCH <- IXSCAN(status_1_holdExpiresAt_1)',
+  keysExamined: 0,
+  docsExamined: 0
+}
+  first version ($or):  {
+  plan: 'UPDATE <- LIMIT <- FETCH <- IXSCAN(journeyId_1_coach_1_number_1)',
+  keysExamined: 501,
+  docsExamined: 501
+}
+all held, none run out (sold out)
+  step 1, free seat:    {
+  plan: 'UPDATE <- LIMIT <- FETCH <- IXSCAN(journeyId_1_class_1_status_1_coach_1_number_1)',
+  keysExamined: 0,
+  docsExamined: 0
+}
+  step 2, run-out hold: {
+  plan: 'UPDATE <- SORT <- FETCH <- IXSCAN(status_1_holdExpiresAt_1)',
+  keysExamined: 0,
+  docsExamined: 0
+}
+  first version ($or):  {
+  plan: 'UPDATE <- SORT <- FETCH <- OR <- FETCH <- IXSCAN(status_1_holdExpiresAt_1) <- 
+IXSCAN(status_1_holdExpiresAt_1)',
+  keysExamined: 0,
+  docsExamined: 0
+}
+
+

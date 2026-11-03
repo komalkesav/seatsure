@@ -90,9 +90,10 @@ export async function ensureIndexes(db: Db): Promise<void> {
     c.users.createIndex({ email: 1 }, { unique: true }),
 
     c.seats.createIndex({ journeyId: 1, coach: 1, number: 1 }, { unique: true }),
-    // The claim matches on the first three fields and sorts on the last two, so
-    // the index hands seats over in order without sorting in memory.
+    // The claim's first step matches the first three fields and sorts on the
+    // last two, so the first free seat in order is the index's first entry.
     c.seats.createIndex({ journeyId: 1, class: 1, status: 1, coach: 1, number: 1 }),
+    // Run-out holds: the claim's second step and the sweeper.
     c.seats.createIndex({ status: 1, holdExpiresAt: 1 }),
     // Finds the seat of a booking (cancel, sweeper, my bookings).
     c.seats.createIndex({ bookingId: 1 }),

@@ -1,4 +1,4 @@
-import { ObjectId, type Db, type Filter } from 'mongodb';
+import { ObjectId, type Db, type Document, type Filter } from 'mongodb';
 import { collections, type BookingDoc, type SeatDoc } from './db';
 import { isDuplicateKey } from './http';
 
@@ -7,6 +7,19 @@ const FREE = { status: 'free', heldBy: null, bookingId: null, holdExpiresAt: nul
 // "This hold has run out", judged by the database's clock, so API servers
 // whose clocks drift apart still agree.
 export const HOLD_RAN_OUT = { $expr: { $lte: ['$holdExpiresAt', '$$NOW'] } };
+
+// The claim looks in two places, each with the index it must use. The hints
+// matter: MongoDB caches the plan it picks for a query shape, and the first
+// scenario A run showed a plan chosen while seats were free being reused once
+// they were gone, reading all 1,000 held seats on every "sold out" request.
+export function claimSteps(journeyId: ObjectId, cls: string): { filter: Filter<SeatDoc>; hint: Document }[] {
+  return [
+    // The first free seat in order: the index has it as its first entry.
+    { filter: { journeyId, class: cls, status: 'free' }, hint: { journeyId: 1, class: 1, status: 1, coach: 1, number: 1 } },
+    // Only when none is free, a hold that has run out (usually none: the sweeper frees them).
+    { filter: { journeyId, class: cls, status: 'held', ...HOLD_RAN_OUT }, hint: { status: 1, holdExpiresAt: 1 } },
+  ];
+}
 
 export type CreateOutcome =
   | { kind: 'held'; booking: BookingDoc; seat: SeatDoc }
@@ -55,23 +68,24 @@ export async function createBooking(db: Db, input: CreateInput): Promise<CreateO
     return repeatOrRefuse(db, input);
   }
 
-  // 2. Claim a seat in one atomic update, so two requests can never both take it.
-  //    "before" tells us whether we took over a hold that had run out.
-  const before = await seats.findOneAndUpdate(
-    { journeyId, class: cls, $or: [{ status: 'free' }, { status: 'held', ...HOLD_RAN_OUT }] },
-    [
-      {
-        $set: {
-          status: 'held',
-          heldBy: userId,
-          bookingId: booking._id,
-          payStarted: false,
-          holdExpiresAt: { $dateAdd: { startDate: '$$NOW', unit: 'second', amount: holdSeconds } },
-        },
+  // 2. Claim a seat. Each step is one atomic update, so two requests can never
+  //    both take a seat. "before" tells us whether we took over a run-out hold.
+  const hold = [
+    {
+      $set: {
+        status: 'held',
+        heldBy: userId,
+        bookingId: booking._id,
+        payStarted: false,
+        holdExpiresAt: { $dateAdd: { startDate: '$$NOW', unit: 'second', amount: holdSeconds } },
       },
-    ],
-    { sort: { coach: 1, number: 1 }, returnDocument: 'before' },
-  );
+    },
+  ];
+  let before: SeatDoc | null = null;
+  for (const { filter, hint } of claimSteps(journeyId, cls)) {
+    before = await seats.findOneAndUpdate(filter, hold, { sort: { coach: 1, number: 1 }, returnDocument: 'before', hint });
+    if (before) break;
+  }
 
   // 3. No seat left: this booking is over.
   if (!before) {
