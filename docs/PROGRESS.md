@@ -98,7 +98,15 @@ Open problems:
 
 ### Stage 4 (in progress, 2026-11-03)
 
-Where it stands: steps 1 to 4 of the plan done (bookkeeping, Razorpay docs check, tests, build). Waiting on the owner's Razorpay test account; the owner puts the keys in `.env` and says so. Keys are read only from `.env`, never pasted in chat.
+Where it stands (stopped 2026-11-04): steps 1 to 4 done; step 5 set up and checked up to the payment itself. Left: the owner adds the webhook in the Dashboard and turns on automatic capture, then one real payment, then `docs/notes/stage-4.md`. Keys are read only from `.env`, never pasted in chat.
+
+To resume step 5 (everything was stopped; the local database is empty again):
+1. In the owner's Terminal panel (outside Claude's sandbox; `npm.cmd`, not `npm`): `npm.cmd run db:local`, then `npm.cmd run seed`, then `npm.cmd run api` and `npm.cmd run pay-test`.
+2. `cloudflared tunnel --no-autoupdate --url http://127.0.0.1:4002` (full path `C:\Users\komal\AppData\Local\Microsoft\WinGet\Links\cloudflared.exe`). A quick tunnel gets a **new URL every start**, so the webhook URL in the Dashboard must be set to `https://<new>.trycloudflare.com/api/payments/webhook` each time. Last session's URL is dead.
+3. Dashboard (test mode): webhook with that URL, the secret from `RAZORPAY_WEBHOOK_SECRET` in `.env`, events `payment.captured` and `order.paid`; automatic capture on.
+4. http://127.0.0.1:4001: sign up, book, pay with a Razorpay test method. Then check booking, seat and `webhookEvents` in the database, and the API log for the webhook request.
+
+Seen in the setup run: the sweeper released both run-out test holds on its own. cloudflared's precheck found Cloudflare's region2 blocked from the campus network (QUIC and HTTP/2) and region1 open; the tunnel connected through region1, and an unsigned POST through it reached the webhook (400 `bad_signature`). If it fails to connect next time, try `--protocol http2`.
 
 Done and verified (38 tests, 5 runs in a row; typecheck and lint clean):
 - Pay window: extends the hold once, one order per booking for the booking's amount; pressing again returns the same order; 410 and no order when the hold is gone; nobody else can pay for a booking (`api/test/payment.test.ts`).
