@@ -1,0 +1,32 @@
+# Development databases. Not run yet: Docker is not installed on the owner's PC
+# (see docs/PROGRESS.md); `npm run db:local` is the stand-in for MongoDB.
+services:
+  mongo:
+    image: mongo:7.0
+    # A one-node replica set: transactions and change streams need one, and it
+    # behaves like production in ways a standalone server does not.
+    command: ["--replSet", "rs0", "--bind_ip_all"]
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      # Initiates the replica set on first start, then only reports that it is up.
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - "try { rs.status().ok } catch (e) { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'localhost:27017' }] }).ok }"
+      interval: 5s
+      timeout: 10s
+      retries: 20
+
+  # Not used until stage 5 (queue, admission tokens, rate limits).
+  redis:
+    image: redis:7.4
+    ports:
+      - "6379:6379"
+
+volumes:
+  mongo-data:

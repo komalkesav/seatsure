@@ -1,0 +1,46 @@
+{
+  "name": "@seatsure/api",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "start": "tsx --env-file-if-exists=../.env src/server.ts",
+    "test": "jest"
+  },
+  "jest": {
+    "testEnvironment": "node",
+    "transform": {
+      "^.+\\.ts$": [
+        "ts-jest",
+        {
+          "tsconfig": "<rootDir>/../tsconfig.json"
+        }
+      ]
+    },
+    "testMatch": [
+      "<rootDir>/test/**/*.test.ts"
+    ],
+    "globalSetup": "<rootDir>/test/global-setup.ts",
+    "globalTeardown": "<rootDir>/test/global-teardown.ts",
+    "testTimeout": 60000
+  },
+  "dependencies": {
+    "bcrypt": "^6.0.0",
+    "express": "^5.3.0",
+    "helmet": "^8.3.0",
+    "jsonwebtoken": "^9.0.3",
+    "mongodb": "^7.8.0",
+    "pino": "^10.4.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/bcrypt": "^6.0.0",
+    "@types/express": "^5.0.6",
+    "@types/jest": "^30.0.0",
+    "@types/jsonwebtoken": "^9.0.10",
+    "@types/supertest": "^7.2.1",
+    "jest": "^30.5.2",
+    "mongodb-memory-server": "^11.3.0",
+    "supertest": "^7.3.1",
+    "ts-jest": "^29.4.15"
+  }
+}

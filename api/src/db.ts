@@ -1,0 +1,113 @@
+import type { Db, ObjectId } from 'mongodb';
+
+export type SeatStatus = 'free' | 'held' | 'confirmed';
+export type BookingStatus = 'pending_payment' | 'confirmed' | 'expired' | 'cancelled' | 'refunded';
+
+export interface UserDoc {
+  _id: ObjectId;
+  email: string;
+  passwordHash: string;
+  createdAt: Date;
+}
+
+export interface FareClass {
+  code: string;
+  name: string;
+  pricePaise: number;
+}
+
+export interface JourneyDoc {
+  _id: ObjectId;
+  trainNumber: string;
+  trainName: string;
+  from: string;
+  to: string;
+  departure: Date;
+  classes: FareClass[];
+  rush: boolean; // waiting queue on or off (stage 5)
+  seq: number; // orders live seat updates (stage 7)
+}
+
+export interface SeatDoc {
+  _id: ObjectId;
+  journeyId: ObjectId;
+  class: string;
+  coach: string;
+  number: number;
+  status: SeatStatus;
+  heldBy: ObjectId | null;
+  bookingId: ObjectId | null;
+  holdExpiresAt: Date | null;
+  payStarted: boolean;
+}
+
+export interface BookingDoc {
+  _id: ObjectId;
+  userId: ObjectId;
+  journeyId: ObjectId;
+  class: string;
+  seatId: ObjectId | null;
+  status: BookingStatus;
+  active: boolean; // true while pending_payment or confirmed
+  amount: number; // paise, read from the journey, never from the client
+  idempotencyKey: string;
+  createdAt: Date;
+  razorpayOrderId?: string;
+  razorpayPaymentId?: string;
+}
+
+export interface WaitlistDoc {
+  _id: ObjectId;
+  journeyId: ObjectId;
+  class: string;
+  userId: ObjectId;
+  joinedAt: Date;
+  status: 'waiting' | 'promoting' | 'done' | 'left';
+}
+
+export interface WebhookEventDoc {
+  _id: ObjectId;
+  eventId: string;
+  type: string;
+  receivedAt: Date;
+}
+
+export function collections(db: Db) {
+  return {
+    users: db.collection<UserDoc>('users'),
+    journeys: db.collection<JourneyDoc>('journeys'),
+    seats: db.collection<SeatDoc>('seats'),
+    bookings: db.collection<BookingDoc>('bookings'),
+    waitlist: db.collection<WaitlistDoc>('waitlist'),
+    webhookEvents: db.collection<WebhookEventDoc>('webhookEvents'),
+  };
+}
+
+// Indexes from docs/ARCHITECTURE.md. Creating an index that already exists is a no-op.
+export async function ensureIndexes(db: Db): Promise<void> {
+  const c = collections(db);
+  await Promise.all([
+    c.users.createIndex({ email: 1 }, { unique: true }),
+
+    c.seats.createIndex({ journeyId: 1, coach: 1, number: 1 }, { unique: true }),
+    // The claim matches on the first three fields and sorts on the last two, so
+    // the index hands seats over in order without sorting in memory.
+    c.seats.createIndex({ journeyId: 1, class: 1, status: 1, coach: 1, number: 1 }),
+    c.seats.createIndex({ status: 1, holdExpiresAt: 1 }),
+    // Finds the seat of a booking (cancel, sweeper, my bookings).
+    c.seats.createIndex({ bookingId: 1 }),
+
+    // Stops one user holding several seats on a journey, even when requests race.
+    c.bookings.createIndex(
+      { userId: 1, journeyId: 1 },
+      { unique: true, partialFilterExpression: { active: true }, name: 'one_live_booking_per_journey' },
+    ),
+    c.bookings.createIndex({ userId: 1, idempotencyKey: 1 }, { unique: true }),
+    c.bookings.createIndex({ razorpayPaymentId: 1 }, { unique: true, sparse: true }),
+    // The sweeper's look for old pending bookings.
+    c.bookings.createIndex({ createdAt: 1 }, { partialFilterExpression: { status: 'pending_payment' } }),
+
+    c.waitlist.createIndex({ journeyId: 1, class: 1, userId: 1 }, { unique: true }),
+    c.webhookEvents.createIndex({ eventId: 1 }, { unique: true }),
+  ]);
+}
