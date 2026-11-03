@@ -73,8 +73,10 @@ Not done:
 
 Evidence files: `RESULTS-stage3.md`, `results/stage3/` (runs a1 to a4, smoke, `explain-claim.txt`), `api/test/*.test.ts`.
 
-Decisions changed (with the owner's OK): none. For the owner to confirm, changes to MICRO_DESIGN made in this stage:
-- The claim is two hinted steps (free seat, then run-out hold) instead of one `$or` query. Measured reason in RESULTS-stage3.md.
+Decisions changed (with the owner's OK):
+- The claim is two hinted steps (free seat, then run-out hold) instead of one `$or` query, kept by the owner on 2026-11-03 although it makes two round trips when nothing is free (PERFORMANCE.md rule 2 asks for one). Measured reason in RESULTS-stage3.md.
+
+For the owner to confirm, other changes to MICRO_DESIGN made in this stage:
 - `Idempotency-Key` is required on `POST /api/bookings`.
 - Scenario A uses a 10-minute hold, not 10 s, so the end state can be checked.
 - Extra indexes: seats on `bookingId`; bookings on `createdAt` where pending (both for the sweeper and cancel).
@@ -82,7 +84,7 @@ Decisions changed (with the owner's OK): none. For the owner to confirm, changes
 
 Open problems:
 - `docs/PERFORMANCE.md` appeared during this stage (not written in this session; left uncommitted for the owner). Against it:
-  - Rule 2 ("one database round trip for the claim") conflicts with the two-step claim, which makes two round trips when nothing is free. Measured trade-off in RESULTS-stage3.md. The owner decides: keep the split, or go back to one `$or` query. The stage 5 sold-out flag (rule 1) would skip both steps once a train is sold out.
+  - Rule 2 ("one database round trip for the claim"): the owner chose to keep the two-step claim (two round trips when nothing is free). Rule 2's text still says one; update it when PERFORMANCE.md is committed. The stage 5 sold-out flag (rule 1) would skip both steps once a train is sold out.
   - Rule 3 (explain the claim, output in the stage notes): done, `docs/notes/stage-3.md`.
   - Rule 6 (size `maxPoolSize` from measurement): not done; the driver default (100) was used.
   - Rejection cost (how fast a "sold out" is answered) was not measured on its own: k6 latency covers all outcomes together, though in a4 14,000 of 15,000 answers were "sold out".
