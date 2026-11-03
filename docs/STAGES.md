@@ -18,7 +18,8 @@ Build:
 
 Done when:
 - The concurrency tests in MICRO_DESIGN section 11 (claim, same user, expiry) pass against a real replica set.
-- Scenario A, 200,000 attempts over 60 seconds on the owner's PC: held seats equal 1,000, bookings active equal 1,000, no seat with two bookings, no user with two active bookings. Recorded in `RESULTS-stage3.md` with the limits and how it differs from the Redis harness.
+- Scenario A on the owner's PC at the rates the machine could handle: held seats equal 1,000, bookings active equal 1,000, no seat with two bookings, no user with two active bookings. Recorded in `RESULTS-stage3.md` with the limits and how it differs from the Redis harness.
+- The original target of 200,000 attempts in 60 seconds was not reached on the laptop (k6 could start about 30,000 of them). The owner accepted stage 3 on that basis. The full-rush target moves to stage 8, with the queue and sold-out flag in front.
 
 Evidence: test output, verify output, k6 summary.
 Resume: makes the MongoDB claim and hold true. The load test line is already true from stage 1.
@@ -77,6 +78,7 @@ Resume: makes "live seat availability" and "waitlist moves up after a cancellati
 
 Build:
 - k6 scenario B with the queue, rate limits and a fake payment path.
+- Try the full rush again: 200,000 attempts over 60 seconds with the queue and sold-out flag in front, on the strongest machine available. Report what was reached, even if it falls short.
 - Run each scenario more than once. Run `scripts/verify.ts` after each.
 - `RESULTS-stage8.md`: a table comparing stage 1, stage 2, stage 3 and stage 8, plus a "what this does not show" section.
 

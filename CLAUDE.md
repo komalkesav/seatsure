@@ -1,6 +1,6 @@
 # SeatSure: build brief for Claude Code
 
-Read this file first. Then read docs/ARCHITECTURE.md, docs/MICRO_DESIGN.md, docs/STAGES.md and docs/PROGRESS.md before writing code.
+Read this file first. Then read docs/ARCHITECTURE.md, docs/MICRO_DESIGN.md, docs/PERFORMANCE.md, docs/STAGES.md and docs/PROGRESS.md before writing code. docs/PERFORMANCE.md was added by the owner and is part of the brief.
 
 ## What this is
 
@@ -47,7 +47,8 @@ Files in `harness/` (moved there at the start of stage 3): server-naive.js, serv
 6. **No secrets in the repo.** Razorpay keys, JWT secret and database URLs go in `.env` (git-ignored). Keep `.env.example` current.
 7. **Ask the owner before** adding a dependency that is not in the decisions list, changing a decision, or deleting files.
 8. **Keep the code small and readable.** No framework beyond what is listed. Comments explain why, not what.
-9. **Environment:** the owner uses Windows. Check `docker --version` first. If Docker is missing, use mongodb-memory-server for tests and a free MongoDB Atlas cluster for development, and say so in PROGRESS.md.
+9. **Efficiency matters.** The app must not feel laggy under the rush. Follow docs/PERFORMANCE.md, measure before and after any optimisation, and never claim to be faster than another system.
+10. **Environment:** the owner uses Windows. Check `docker --version` first. If Docker is missing, use mongodb-memory-server for tests and a free MongoDB Atlas cluster for development, and say so in PROGRESS.md.
 
 ## How to start a session
 
