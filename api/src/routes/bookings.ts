@@ -6,14 +6,28 @@ import { bookingView, cancelBooking, createBooking } from '../booking';
 import type { Config } from '../config';
 import { collections } from '../db';
 import { HttpError, ObjectIdString, parseId } from '../http';
+import { confirmPayment, startPayment } from '../payment';
+import type { PaymentGateway } from '../payments/gateway';
+import { checkoutSignatureOk } from '../payments/signatures';
 
 const CreateBody = z.object({ journeyId: ObjectIdString, class: z.string().min(1).max(8) });
 const IdempotencyKey = z.string().min(8).max(100);
+// What Razorpay Checkout hands the browser after a successful payment.
+const CheckoutResult = z.object({
+  razorpay_order_id: z.string().min(1).max(64),
+  razorpay_payment_id: z.string().min(1).max(64),
+  razorpay_signature: z.string().min(1).max(128),
+});
 
 // Mounted behind requireAuth.
-export function bookingRoutes(db: Db, config: Config): Router {
+export function bookingRoutes(db: Db, config: Config, gateway: PaymentGateway | undefined): Router {
   const { bookings, seats } = collections(db);
   const router = Router();
+
+  const payments = () => {
+    if (!gateway || !config.RAZORPAY_KEY_SECRET) throw new HttpError(503, 'payments_not_configured');
+    return { gateway, keySecret: config.RAZORPAY_KEY_SECRET };
+  };
 
   router.get('/', async (_req, res) => {
     const mine = await bookings.find({ userId: currentUser(res) }, { sort: { createdAt: -1 }, limit: 50 }).toArray();
@@ -65,6 +79,62 @@ export function bookingRoutes(db: Db, config: Config): Router {
       return;
     }
     res.json({ booking: bookingView(out.booking, null) });
+  });
+
+  router.post('/:id/pay', async (req, res) => {
+    const { gateway } = payments();
+    const out = await startPayment(db, gateway, {
+      userId: currentUser(res),
+      bookingId: parseId(req.params.id),
+      payWindowSeconds: config.PAY_WINDOW_SECONDS,
+    });
+    switch (out.kind) {
+      case 'order':
+        res.json({ orderId: out.orderId, amount: out.amount, currency: 'INR', keyId: gateway.keyId, holdExpiresAt: out.holdExpiresAt });
+        return;
+      case 'not_found':
+        throw new HttpError(404, 'no_such_booking');
+      case 'hold_gone':
+        throw new HttpError(410, 'hold_gone');
+      default:
+        throw new HttpError(409, out.kind); // already_paid, in_progress
+    }
+  });
+
+  // The browser's report after Checkout. The webhook is the authority; this
+  // only lets a user see "confirmed" sooner when the webhook is slow.
+  router.post('/:id/verify', async (req, res) => {
+    const { gateway, keySecret } = payments();
+    const body = CheckoutResult.parse(req.body);
+    const booking = await bookings.findOne({ _id: parseId(req.params.id), userId: currentUser(res) });
+    if (!booking) throw new HttpError(404, 'no_such_booking');
+    if (!booking.razorpayOrderId) throw new HttpError(409, 'payment_not_started');
+    if (!checkoutSignatureOk(booking.razorpayOrderId, body.razorpay_payment_id, body.razorpay_signature, keySecret)) {
+      throw new HttpError(400, 'bad_signature');
+    }
+
+    // A good signature proves the payment belongs to this order, not that the
+    // money was captured, so ask Razorpay before confirming.
+    const payment = await gateway.fetchPayment(body.razorpay_payment_id);
+    if (payment.order_id !== booking.razorpayOrderId) throw new HttpError(400, 'bad_signature');
+    if (payment.status !== 'captured') {
+      res.status(202).json({ booking: bookingView(booking, null), waitingFor: 'capture' });
+      return;
+    }
+
+    const out = await confirmPayment(db, gateway, {
+      orderId: payment.order_id,
+      paymentId: payment.id,
+      amount: payment.amount,
+      currency: payment.currency,
+    });
+    if (out.kind === 'amount_mismatch' || out.kind === 'unknown_order') throw new HttpError(400, out.kind);
+    const seat = await seats.findOne({ bookingId: out.booking._id });
+    if (out.kind === 'refunded') {
+      res.status(409).json({ error: 'hold_lost_refunded', booking: bookingView(out.booking, seat) });
+      return;
+    }
+    res.json({ booking: bookingView(out.booking, seat) });
   });
 
   return router;

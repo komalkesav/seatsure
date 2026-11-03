@@ -40,9 +40,10 @@ Idempotency: the client must send an `Idempotency-Key` header (8 to 100 characte
 
 When the user starts payment, extend the hold once so a payment in progress cannot lose its seat.
 
-- Atomic update: filter `{ _id, status: 'held', heldBy: userId, payStarted: false, holdExpiresAt > $$NOW }`, set `payStarted: true` and `holdExpiresAt` to now plus the pay window (5 minutes in config).
-- Only once, so a user cannot hold a seat forever.
-- If the filter matches nothing, the hold has already gone: return 410 and do not create a Razorpay order.
+- Atomic update: filter `{ bookingId, status: 'held', heldBy: userId, payStarted: false, holdExpiresAt > $$NOW }`, set `payStarted: true` and `holdExpiresAt` to now plus the pay window (5 minutes in config).
+- Only once, so a user cannot hold a seat forever. Pressing "pay" again returns the order already made, without extending; if the first press is still creating it, 409 `in_progress`.
+- If the filter matches nothing and no payment is under way, the hold has already gone: return 410 and do not create a Razorpay order.
+- If Razorpay fails to create the order, `payStarted` goes back to false so the next press can try again (the hold keeps its new end).
 
 ## 5. Razorpay (test mode)
 
@@ -54,19 +55,24 @@ Client:
 - Razorpay Checkout opens with the order id. On success it returns order id, payment id and signature to the client, which sends them to `POST /bookings/:id/verify`.
 
 Verify (client callback):
-- Compute HMAC SHA256 of `orderId|paymentId` with the key secret. Compare with the signature using a constant-time compare. Reject on mismatch.
+- Compute HMAC SHA256 (hex) of `orderId|paymentId` with the key secret, where `orderId` is the one stored on the booking, not the one Checkout returns (Razorpay's docs say so). Compare with the signature using a constant-time compare. Reject on mismatch (400).
+- A good signature proves the payment belongs to the order, not that the money was captured. So fetch the payment from Razorpay: confirm only if it is `captured` for this order; otherwise answer 202 and leave it to the webhook.
 
 Webhook (the authority):
-- Route uses `express.raw`, because the signature is over the exact raw body. Compute HMAC SHA256 of the raw body with the webhook secret and compare with the `X-Razorpay-Signature` header. Reject on mismatch.
-- Deduplicate on the event id header. Run the confirm below first, then insert the event id into `webhookEvents`. A repeat delivery finds the id and returns 200. If the process died before the insert, the repeat just runs the confirm again, which is safe because confirm is idempotent. Do not insert first: a crash after the insert would make the retry skip the confirm and lose the booking.
-- Handle `payment.captured` (and `order.paid`). Look up the booking by order id. Check the amount equals the booking amount.
-- To verify against current Razorpay docs: exact event names, header names, and the dashboard auto-capture setting. If auto-capture is off, capture through the API.
+- Route uses `express.raw`, mounted before `express.json`, because the signature is over the exact raw body. Compute HMAC SHA256 (hex) of the raw body with the webhook secret and compare with the `X-Razorpay-Signature` header. Reject on mismatch (400).
+- Deduplicate on the `x-razorpay-event-id` header (unique per event). Run the confirm below first, then insert the event id into `webhookEvents`. A repeat delivery finds the id and returns 200. If the process died before the insert, the repeat just runs the confirm again, which is safe because confirm is idempotent. Do not insert first: a crash after the insert would make the retry skip the confirm and lose the booking. Two deliveries at once both confirm (safely); the second insert hits the unique index and is ignored.
+- Handle `payment.captured` and `order.paid`; the payment is at `payload.payment.entity` (`id`, `order_id`, `amount`, `currency`). Look up the booking by order id (unique sparse index). Other events: 200, nothing done.
+- A signed payment with the wrong amount, or for no known order, is not confirmed. It gets 200 (a retry would not change it) and an error log line, and the money is left for a person to look at.
+- Checked against Razorpay's docs on 2026-11-03: the event names, both header names, both signature formats, the payload paths. Capture is a Dashboard setting (there is no API flag for it on orders), and uncaptured payments are refunded by Razorpay after a while: test mode needs auto-capture turned on. Not stated on the pages read: how Razorpay retries failed webhook deliveries.
 
-Confirm (one function used by both callback and webhook, safe to run twice):
-- Atomic update on the seat: filter `{ _id: seatId, status: 'held', bookingId }`, set `confirmed`. Then set the booking `confirmed` with the payment id.
-- If the booking is already confirmed with the same payment id, return success without changes.
+Confirm (one function used by both callback and webhook, safe to run any number of times, also at once):
+- Check the payment amount equals the booking amount, in INR (I5).
+- Atomic update on the seat: filter `{ bookingId, status: 'held' }`, set `confirmed` (and `holdExpiresAt: null`). Then set the booking `confirmed` with the payment id.
+- If the booking is already confirmed with the same payment id, return success without changes. A different payment for an already paid order is refunded.
 - If the seat is already `confirmed` for this booking but the booking is still `pending_payment` (a crash between the two writes), finish the booking update and return success.
-- If the seat update matches nothing (hold was lost), call the Razorpay refund API for that payment, set the booking `refunded` and `active: false`. This is invariant I6.
+- If neither matches (the hold was lost), call the Razorpay refund API for that payment, set the booking `refunded` and `active: false`. This is invariant I6.
+- Refunds are made at most once: the refund's `receipt` is `refund-<paymentId>`, which Razorpay treats as an idempotency key. When Razorpay refuses a retry, fetch the payment: if `amount_refunded` already covers it, the first refund went through.
+- A captured payment for a hold that ran out but that nobody took yet still confirms: the seat was never anyone else's.
 
 Local webhook testing needs a public HTTPS address (a tunnel such as ngrok or cloudflared in development, the EC2 address in deployment).
 

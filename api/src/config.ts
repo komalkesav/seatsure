@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+// Unset or empty: payments are off and their routes answer 503.
+const optional = z.preprocess((v) => (v === '' ? undefined : v), z.string().min(1).optional());
+
 const Env = z.object({
   PORT: z.coerce.number().int().nonnegative().default(4000),
   MONGO_URL: z.string().min(1),
@@ -12,6 +15,12 @@ const Env = z.object({
   // HTTP processes. Keep 1 while Socket.io (stage 7) runs inside the API: more
   // than one needs sticky sessions and the Socket.io adapter.
   API_WORKERS: z.coerce.number().int().min(1).max(16).default(1),
+  // How long the hold lasts once payment starts (MICRO_DESIGN section 4).
+  PAY_WINDOW_SECONDS: z.coerce.number().int().positive().default(300),
+  // Razorpay test-mode keys. Only ever read from .env.
+  RAZORPAY_KEY_ID: optional,
+  RAZORPAY_KEY_SECRET: optional,
+  RAZORPAY_WEBHOOK_SECRET: optional,
 });
 
 export type Config = z.infer<typeof Env>;

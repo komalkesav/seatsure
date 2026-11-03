@@ -105,6 +105,8 @@ export async function ensureIndexes(db: Db): Promise<void> {
     ),
     c.bookings.createIndex({ userId: 1, idempotencyKey: 1 }, { unique: true }),
     c.bookings.createIndex({ razorpayPaymentId: 1 }, { unique: true, sparse: true }),
+    // The webhook finds a booking by its Razorpay order.
+    c.bookings.createIndex({ razorpayOrderId: 1 }, { unique: true, sparse: true }),
     // The sweeper's look for old pending bookings.
     c.bookings.createIndex({ createdAt: 1 }, { partialFilterExpression: { status: 'pending_payment' } }),
 

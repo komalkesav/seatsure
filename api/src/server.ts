@@ -4,6 +4,7 @@ import pino, { type Logger } from 'pino';
 import { createApp } from './app';
 import { loadConfig, type Config } from './config';
 import { ensureIndexes } from './db';
+import { razorpayGateway } from './payments/razorpay';
 import { startSweeper } from './sweeper';
 
 // With API_WORKERS = 1, this one process serves HTTP and runs the sweeper.
@@ -27,7 +28,10 @@ function sweep(db: Db, config: Config, logger: Logger) {
 }
 
 function listen(db: Db, config: Config, logger: Logger) {
-  return createApp({ db, config, logger }).listen(config.PORT, () => {
+  const { RAZORPAY_KEY_ID: keyId, RAZORPAY_KEY_SECRET: keySecret } = config;
+  const gateway = keyId && keySecret ? razorpayGateway(keyId, keySecret) : undefined;
+  if (!gateway) logger.warn('Razorpay keys not set in .env: payment routes answer 503');
+  return createApp({ db, config, logger, gateway }).listen(config.PORT, () => {
     logger.info({ port: config.PORT, db: config.MONGO_DB, holdSeconds: config.HOLD_SECONDS }, 'listening');
   });
 }

@@ -95,3 +95,28 @@ Open problems:
 - Coach names sort as text, so seats fill S1, S10, S2, ... The seat map in stage 6 should sort coaches by number.
 - The MongoDB driver (7.8) loads Node's `os` module with a dynamic `import()`, which Jest's sandbox blocks; the test helper passes `runtimeAdapters: { os }`. Any new test that makes its own `MongoClient` must do the same.
 - npm 12 blocks install scripts by default. bcrypt, esbuild and mongodb-memory-server work without them (prebuilt binaries; mongod downloads on first use). If a fresh install ever fails at runtime, check `npm install-scripts ls`.
+
+### Stage 4 (in progress, 2026-11-03)
+
+Where it stands: steps 1 to 4 of the plan done (bookkeeping, Razorpay docs check, tests, build). Waiting on the owner's Razorpay test account; the owner puts the keys in `.env` and says so. Keys are read only from `.env`, never pasted in chat.
+
+Done and verified (38 tests, 5 runs in a row; typecheck and lint clean):
+- Pay window: extends the hold once, one order per booking for the booking's amount; pressing again returns the same order; 410 and no order when the hold is gone; nobody else can pay for a booking (`api/test/payment.test.ts`).
+- Client callback: bad signature refused; a signature made over Checkout's order id instead of ours refused; good signature confirms only a captured payment, otherwise 202.
+- Webhook: bad signature refused; `payment.captured` confirms booking and seat; one event delivered 4 times (3 at once) confirms once and is recorded once; webhook and callback together confirm once; wrong amount not confirmed; a crash between the seat and booking writes is repaired by the next delivery; a payment after the hold was lost is refunded once, also when delivered twice (I6); other events change nothing.
+- The fetch-based Razorpay client sends the right URL, Basic auth and body, encodes ids into the path, and its errors never contain the secret (`api/test/razorpay-client.test.ts`, with fetch replaced).
+- cloudflared 2026.10.7 installed with winget (per user).
+
+Done, not verified:
+- The client against the real Razorpay test API: needs the keys.
+
+Not done yet (step 5 of the plan):
+- Dev-only page that opens Checkout for a booking, the tunnel, the webhook in the Dashboard, one real test-mode payment end to end, `docs/notes/stage-4.md`.
+
+Decisions changed (with the owner's OK):
+- Razorpay is called with plain `fetch`, no `razorpay` package (owner, 2026-11-03).
+
+For the owner to confirm:
+- The client callback asks Razorpay whether the payment was captured before confirming (one extra API call), because a signature alone does not prove capture.
+- A signed webhook with the wrong amount or an unknown order is answered 200 and logged, not refunded automatically.
+- New index: bookings on `razorpayOrderId` (unique, sparse).

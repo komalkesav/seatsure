@@ -26,6 +26,7 @@
   - Unique partial index on (userId, journeyId) where `active` is true. This is what stops one user taking several seats.
   - Unique index on (userId, idempotencyKey).
   - Unique sparse index on razorpayPaymentId.
+  - Unique sparse index on razorpayOrderId (the webhook finds the booking by its order).
   - Index on createdAt where status is `pending_payment`, for the sweeper's look for dead bookings.
   - Also stores `class`. `seatId` is null until the claim succeeds.
 - `waitlist`: journeyId, class, userId, joinedAt, `status` (`waiting`, `promoting`, `done`, `left`). Unique on (journeyId, class, userId).

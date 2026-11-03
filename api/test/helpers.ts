@@ -9,11 +9,13 @@ import { createApp } from '../src/app';
 import { signToken } from '../src/auth';
 import type { Config } from '../src/config';
 import { collections, ensureIndexes } from '../src/db';
+import { FakeGateway } from './fake-gateway';
 
 export interface TestContext {
   db: Db;
   config: Config;
   server: Server;
+  gateway: FakeGateway;
   c: ReturnType<typeof collections>;
   close(): Promise<void>;
 }
@@ -38,14 +40,20 @@ export async function startTestApp(name: string): Promise<TestContext> {
     ORPHAN_AFTER_SECONDS: 60,
     LOG_LEVEL: 'silent',
     API_WORKERS: 1,
+    PAY_WINDOW_SECONDS: 300,
+    RAZORPAY_KEY_ID: 'rzp_test_fake',
+    RAZORPAY_KEY_SECRET: 'test-key-secret',
+    RAZORPAY_WEBHOOK_SECRET: 'test-webhook-secret',
   };
-  const server = createApp({ db, config, logger: pino({ level: 'silent' }) }).listen(0, '127.0.0.1');
+  const gateway = new FakeGateway();
+  const server = createApp({ db, config, logger: pino({ level: 'silent' }), gateway }).listen(0, '127.0.0.1');
   await once(server, 'listening');
 
   return {
     db,
     config,
     server,
+    gateway,
     c: collections(db),
     async close() {
       await new Promise((resolve) => server.close(resolve));
