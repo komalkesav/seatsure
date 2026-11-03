@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SeatSure pay test</title>
+<!-- Dev only (scripts/pay-test.ts serves it). Not the real frontend, which is stage 6. -->
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 16px; }
+  button { font: inherit; padding: .4rem .9rem; margin: .2rem .4rem .2rem 0; }
+  pre { background: #f4f4f4; padding: .75rem; overflow-x: auto; white-space: pre-wrap; }
+</style>
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+</head>
+<body>
+<h1>SeatSure: test payment</h1>
+<p>Razorpay test mode only. Every step logs what the API answered, newest first.</p>
+<p id="who">Not signed in.</p>
+<button id="signup">1. Sign up a test user</button>
+<button id="book" disabled>2. Book a seat</button>
+<button id="pay" disabled>3. Pay</button>
+<button id="status" disabled>Check my bookings</button>
+<pre id="log"></pre>
+<script>
+  const $ = (id) => document.getElementById(id);
+  let token = null, journey = null, booking = null;
+
+  function log(label, value) {
+    // The session token stays out of the log.
+    const text = JSON.stringify(value, (k, v) => (k === 'token' ? '(hidden)' : v), 2);
+    $('log').textContent = `${new Date().toLocaleTimeString()}  ${label}\n${text}\n\n` + $('log').textContent;
+  }
+
+  async function api(method, path, body, headers = {}) {
+    const res = await fetch('/api' + path, {
+      method,
+      headers: { 'content-type': 'application/json', ...(token && { authorization: 'Bearer ' + token }), ...headers },
+      body: body && JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => null);
+    log(`${method} /api${path} -> ${res.status}`, data);
+    return { status: res.status, data };
+  }
+
+  $('signup').onclick = async () => {
+    // A throwaway user with a random password, in the local database only.
+    const email = `pay-test-${Date.now()}@example.test`;
+    const r = await api('POST', '/auth/register', { email, password: crypto.randomUUID() });
+    if (r.status !== 201) return;
+    token = r.data.token;
+    const j = await api('GET', '/journeys');
+    journey = j.data?.journeys?.[0];
+    if (!journey) return log('No journey', 'run npm run seed first');
+    const cls = journey.classes[0];
+    $('who').textContent = `Signed in as ${email}. Journey ${journey.trainNumber}, ${journey.from} to ${journey.to}, ${cls.name} at Rs ${cls.pricePaise / 100}.`;
+    $('book').disabled = false;
+  };
+
+  $('book').onclick = async () => {
+    const r = await api('POST', '/bookings', { journeyId: journey.id, class: journey.classes[0].code },
+      { 'idempotency-key': crypto.randomUUID() });
+    if (r.status !== 201 && r.status !== 200) return;
+    booking = r.data.booking;
+    $('pay').disabled = $('status').disabled = false;
+  };
+
+  $('pay').onclick = async () => {
+    const r = await api('POST', `/bookings/${booking.id}/pay`);
+    if (r.status !== 200) return;
+    const checkout = new Razorpay({
+      key: r.data.keyId,
+      order_id: r.data.orderId,
+      amount: r.data.amount,
+      currency: r.data.currency,
+      name: 'SeatSure (test mode)',
+      description: `Booking ${booking.id}`,
+      // Checkout's report goes to the API, which checks the signature and asks
+      // Razorpay whether the money was captured. The webhook may get there first.
+      handler: (result) => { log('Checkout says paid', result); api('POST', `/bookings/${booking.id}/verify`, result); },
+      modal: { ondismiss: () => log('Checkout closed', null) },
+    });
+    checkout.on('payment.failed', (e) => log('Checkout says failed', e.error));
+    checkout.open();
+  };
+
+  $('status').onclick = () => api('GET', '/bookings');
+</script>
+</body>
+</html>

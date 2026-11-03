@@ -1,4 +1,6 @@
 node_modules/
 .env
+# Key files downloaded from dashboards (for example Razorpay's key CSV).
+keys/
 dist/
 coverage/

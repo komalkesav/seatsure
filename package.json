@@ -13,7 +13,8 @@
     "lint": "eslint .",
     "db:local": "tsx scripts/local-db.ts",
     "seed": "tsx --env-file-if-exists=.env scripts/seed.ts",
-    "verify": "tsx --env-file-if-exists=.env scripts/verify.ts"
+    "verify": "tsx --env-file-if-exists=.env scripts/verify.ts",
+    "pay-test": "tsx --env-file-if-exists=.env scripts/pay-test.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

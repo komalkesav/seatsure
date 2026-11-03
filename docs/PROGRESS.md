@@ -106,12 +106,19 @@ Done and verified (38 tests, 5 runs in a row; typecheck and lint clean):
 - Webhook: bad signature refused; `payment.captured` confirms booking and seat; one event delivered 4 times (3 at once) confirms once and is recorded once; webhook and callback together confirm once; wrong amount not confirmed; a crash between the seat and booking writes is repaired by the next delivery; a payment after the hold was lost is refunded once, also when delivered twice (I6); other events change nothing.
 - The fetch-based Razorpay client sends the right URL, Basic auth and body, encodes ids into the path, and its errors never contain the secret (`api/test/razorpay-client.test.ts`, with fetch replaced).
 - cloudflared 2026.10.7 installed with winget (per user).
-
-Done, not verified:
-- The client against the real Razorpay test API: needs the keys.
+- Test-mode keys in the root `.env` (made from the owner's key CSV by a script that prints no values; key id starts `rzp_test_`). `keys/` is git-ignored, since the CSV sat in `api/keys/` unignored.
+- The fetch client against the real Razorpay test API (2026-11-04): `POST /pay` created a real test order for 75,500 paise and Checkout opened with it.
+- Dev-only payment page, `npm run pay-test` (`scripts/pay-test.ts` and `.html`): page and `/api` pass-through on 127.0.0.1:4001; webhook-only forwarder on 127.0.0.1:4002, which answers 404 to anything but `POST /api/payments/webhook`. The cloudflared quick tunnel points at 4002, so the internet reaches only the signed webhook; an unsigned POST through the tunnel got 400 `bad_signature`.
 
 Not done yet (step 5 of the plan):
-- Dev-only page that opens Checkout for a booking, the tunnel, the webhook in the Dashboard, one real test-mode payment end to end, `docs/notes/stage-4.md`.
+- The webhook in the Dashboard (owner), one real test-mode payment end to end, `docs/notes/stage-4.md`.
+
+Found in the real run:
+- The pay window sets the hold's end to now plus 5 minutes, as MICRO_DESIGN section 4 says, but with a 10-minute hold that shortens it: a booking held until 19:38 was cut to 19:33 when Pay was pressed. The section's aim is to extend. Proposed fix (needs the owner's OK, test first): the later of the current end and now plus the pay window.
+
+Running it on this PC:
+- Claude Code's command sandbox answers every outside host name with 192.0.2.1, so anything that calls Razorpay or Cloudflare (the API, cloudflared) runs in the owner's Terminal panel, outside the sandbox. Seeding and local checks work inside it.
+- The owner's PowerShell blocks `npm.ps1` (execution policy); `npm.cmd run ...` works without changing it.
 
 Decisions changed (with the owner's OK):
 - Razorpay is called with plain `fetch`, no `razorpay` package (owner, 2026-11-03).
