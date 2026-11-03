@@ -1,0 +1,86 @@
+﻿verify exit code: 0
+{
+  "journeyId": "6aea16256909f710fd6e81bc",
+  "totalSeats": 1000,
+  "seats": {
+    "held": 1000
+  },
+  "liveBookings": 1000,
+  "bookings": {
+    "pending_payment": 1000,
+    "cancelled": 1001
+  },
+  "checks": [
+    {
+      "invariant": "I1",
+      "what": "seats claimed by more than one live booking",
+      "found": 0,
+      "ok": true
+    },
+    {
+      "invariant": "I1",
+      "what": "held or confirmed seats whose booking is not live or not the holder’s",
+      "found": 0,
+      "ok": true
+    },
+    {
+      "invariant": "I2",
+      "what": "confirmed bookings without a confirmed seat pointing back",
+      "found": 0,
+      "ok": true
+    },
+    {
+      "invariant": "I3",
+      "what": "held + confirmed seats beyond the seats in the journey",
+      "found": 0,
+      "ok": true
+    },
+    {
+      "invariant": "I4",
+      "what": "users with more than one live booking",
+      "found": 0,
+      "ok": true
+    },
+    {
+      "invariant": "-",
+      "what": "live bookings with no seat pointing to them",
+      "found": 0,
+      "ok": true
+    }
+  ],
+  "indexUse": {
+    "seats": {
+      "_id_": 1000,
+      "status_1_holdExpiresAt_1": 1005,
+      "journeyId_1_coach_1_number_1": 2,
+      "journeyId_1_class_1_status_1_coach_1_number_1": 2002,
+      "bookingId_1": 2
+    },
+    "bookings": {
+      "razorpayPaymentId_1": 0,
+      "createdAt_1": 4,
+      "userId_1_idempotencyKey_1": 0,
+      "one_live_booking_per_journey": 0,
+      "_id_": 2002
+    }
+  }
+}
+{
+    "label":  "smoke-w3",
+    "attempts":  2000,
+    "durationS":  10,
+    "holdSeconds":  600,
+    "journeyId":  "6aea16256909f710fd6e81bc",
+    "workers":  3,
+    "wallSeconds":  13.1,
+    "apiCpuSeconds":  13.1,
+    "apiCpuSecondsPerProcess":  [
+                                    0.3,
+                                    4.2,
+                                    4.4,
+                                    4.2
+                                ],
+    "apiPeakWorkingSetMB":  423,
+    "mongodCpuSeconds":  7.4,
+    "mongodPeakWorkingSetMB":  176
+}

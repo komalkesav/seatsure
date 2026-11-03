@@ -10,8 +10,21 @@ param(
   # Longer than the run, so every seat granted is still held when verify reads it.
   [int]$HoldSeconds = 600,
   [int]$PreVus = 300,
-  [int]$MaxVus = 2000
+  [int]$MaxVus = 2000,
+  # API HTTP processes (API_WORKERS); above 1 the API runs as a primary plus workers.
+  [int]$Workers = 1
 )
+
+# The API process and every node process below it (its cluster workers).
+function Get-ApiTree([int]$rootId) {
+  $all = Get-CimInstance Win32_Process -Filter "Name='node.exe'"
+  $ids = @($rootId); $frontier = @($rootId)
+  while ($frontier.Count -gt 0) {
+    $next = @($all | Where-Object { $frontier -contains $_.ParentProcessId } | ForEach-Object { [int]$_.ProcessId })
+    $ids += $next; $frontier = $next
+  }
+  $ids | ForEach-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue }
+}
 
 $root = Split-Path -Parent $PSScriptRoot
 $out = Join-Path $root "results\stage3\$Label"
@@ -29,6 +42,7 @@ $env:MONGO_DB = 'seatsure_load'
 $env:HOLD_SECONDS = "$HoldSeconds"
 $env:LOG_LEVEL = 'warn'
 $env:PORT = '4000'
+$env:API_WORKERS = "$Workers"
 
 Push-Location $root
 try {
@@ -42,21 +56,31 @@ try {
     try { Invoke-RestMethod http://127.0.0.1:4000/api/health | Out-Null; $up = $true; break } catch { Start-Sleep -Milliseconds 500 }
   }
   if (-not $up) { throw "API did not start, see $out\api-stderr.log" }
+  # Workers connect to MongoDB and start listening one by one; give the last ones time.
+  if ($Workers -gt 1) { Start-Sleep -Seconds 5 }
 
+  $apiProcs = @(Get-ApiTree $api.Id)
+  if ($apiProcs.Count -lt $Workers) { throw "only $($apiProcs.Count) API processes for $Workers workers" }
   $mongod = Get-Process mongod* -ErrorAction SilentlyContinue | Select-Object -First 1
-  $before = @{ api = $api.TotalProcessorTime.TotalSeconds; mongod = $mongod.TotalProcessorTime.TotalSeconds }
+  $before = @{ mongod = $mongod.TotalProcessorTime.TotalSeconds }
+  foreach ($p in $apiProcs) { $before[$p.Id] = $p.TotalProcessorTime.TotalSeconds }
   $started = Get-Date
 
   & $k6 run -e JOURNEY_ID=$journeyId -e JWT_SECRET=$env:JWT_SECRET -e ATTEMPTS=$Attempts -e DURATION_S=$DurationS `
     -e PRE_VUS=$PreVus -e MAX_VUS=$MaxVus -e OUT="$out\k6-summary.json" loadtest/scenario-a.js *> "$out\k6.log"
 
-  $api.Refresh(); $mongod.Refresh()
+  foreach ($p in $apiProcs) { $p.Refresh() }
+  $mongod.Refresh()
   $wall = ((Get-Date) - $started).TotalSeconds
+  $perProcess = @($apiProcs | ForEach-Object { [math]::Round($_.TotalProcessorTime.TotalSeconds - $before[$_.Id], 1) })
   [ordered]@{
     label = $Label; attempts = $Attempts; durationS = $DurationS; holdSeconds = $HoldSeconds; journeyId = $journeyId
+    workers = $Workers
     wallSeconds = [math]::Round($wall, 1)
-    apiCpuSeconds = [math]::Round($api.TotalProcessorTime.TotalSeconds - $before.api, 1)
-    apiPeakWorkingSetMB = [math]::Round($api.PeakWorkingSet64 / 1MB)
+    apiCpuSeconds = [math]::Round(($perProcess | Measure-Object -Sum).Sum, 1)
+    # The first entry is the process started (in cluster mode the primary, which only sweeps).
+    apiCpuSecondsPerProcess = $perProcess
+    apiPeakWorkingSetMB = [math]::Round((($apiProcs | Measure-Object -Property PeakWorkingSet64 -Sum).Sum) / 1MB)
     mongodCpuSeconds = [math]::Round($mongod.TotalProcessorTime.TotalSeconds - $before.mongod, 1)
     mongodPeakWorkingSetMB = [math]::Round($mongod.PeakWorkingSet64 / 1MB)
   } | ConvertTo-Json | Set-Content -Encoding utf8 "$out\processes.json"
@@ -67,6 +91,11 @@ try {
   Get-Content "$out\processes.json"
 }
 finally {
-  if ($api -and -not $api.HasExited) { Stop-Process -Id $api.Id -Force }
+  if ($api) {
+    # Workers first, then the process started.
+    $tree = @(Get-ApiTree $api.Id)
+    [array]::Reverse($tree)
+    foreach ($p in $tree) { if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } }
+  }
   Pop-Location
 }

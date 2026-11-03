@@ -5,12 +5,12 @@
 | Part | Job |
 |---|---|
 | web (React) | Search, seat map, waiting screen, payment, bookings |
-| api (Express) | All rules: auth, queue, booking, payment, waitlist |
+| api (Express) | All rules: auth, queue, booking, payment, waitlist. One process by default; `API_WORKERS` above 1 runs a primary (sweeper only) and that many HTTP workers (`node:cluster`) |
 | MongoDB | The only owner of seat and booking state |
 | Redis | Waiting queue, admission tokens, rate limit counters |
 | Razorpay (test mode) | Takes payment, tells the API by signed webhook |
 | Socket.io (in api) | Pushes seat changes to open seat maps |
-| Sweeper (in api) | Every few seconds releases expired holds |
+| Sweeper (in api) | Every few seconds releases expired holds. Exactly one runs: in the single process, or in the primary |
 | Nginx | Serves the web build and forwards `/api` and `/socket.io` to the API |
 
 ## Data model (MongoDB)

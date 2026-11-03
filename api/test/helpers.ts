@@ -37,6 +37,7 @@ export async function startTestApp(name: string): Promise<TestContext> {
     SWEEP_EVERY_MS: 5000,
     ORPHAN_AFTER_SECONDS: 60,
     LOG_LEVEL: 'silent',
+    API_WORKERS: 1,
   };
   const server = createApp({ db, config, logger: pino({ level: 'silent' }) }).listen(0, '127.0.0.1');
   await once(server, 'listening');

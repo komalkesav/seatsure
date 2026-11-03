@@ -9,6 +9,9 @@ const Env = z.object({
   SWEEP_EVERY_MS: z.coerce.number().int().positive().default(5000),
   ORPHAN_AFTER_SECONDS: z.coerce.number().int().positive().default(60),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+  // HTTP processes. Keep 1 while Socket.io (stage 7) runs inside the API: more
+  // than one needs sticky sessions and the Socket.io adapter.
+  API_WORKERS: z.coerce.number().int().min(1).max(16).default(1),
 });
 
 export type Config = z.infer<typeof Env>;

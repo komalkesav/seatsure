@@ -16,8 +16,12 @@ One run of each configuration, on the owner's laptop. Numbers vary from run to r
 | a2 | 200,000 (3,333 per s) | split into two hinted steps (commit db45efc) |
 | a3 | 24,000 (400 per s) | split |
 | a4 | 15,000 (250 per s) | split |
+| a5 | 200,000 (3,333 per s) | split, API as 3 worker processes (see "More API processes") |
+| a6 | 24,000 (400 per s) | split, 3 worker processes |
 
 ## Results
+
+Runs a1 to a4, one API process:
 
 | | a1 | a2 | a3 | a4 |
 |---|---|---|---|---|
@@ -67,15 +71,41 @@ The first claim was one query: free, or held with a run-out hold. MongoDB picked
 
 The explain shows the first version's sold-out case at 0 only because explain plans afresh; under load the cached plan was used instead (index counts above). With the split, mongod used half the CPU for about the same number of attempts (168.5 to 84.1 s). Throughput did not change, because the API process, not the database, was the limit.
 
+## More API processes (a5, a6)
+
+`API_WORKERS=3`: a primary process runs the sweeper and hands each new connection to one of 3 worker processes in turn (`node:cluster`, round robin); the workers serve HTTP. The default stays 1, because Socket.io (stage 7) runs inside the API and needs one process until it has sticky sessions and an adapter.
+
+| | a2 (1 process) | a5 (3 workers) | a3 (1 process) | a6 (3 workers) |
+|---|---|---|---|---|
+| Planned | 200,000 / 3,333 per s | 200,000 / 3,333 per s | 24,000 / 400 per s | 24,000 / 400 per s |
+| Attempts k6 started | 29,686 | 34,089 | 23,125 | 24,001 |
+| Dropped | 170,316 | 165,913 | 876 | 0 |
+| Seat held (201) / sold out (409) | 1,000 / 22,272 | 1,000 / 32,023 | 1,000 / 22,125 | 1,000 / 23,001 |
+| Failed | 6,414 refused | 1,066 timed out (k6's 30 s limit) | 0 | 0 |
+| Latency median / p95 / p99 / max, ms | 5,073 / 6,435 / 6,733 / 6,892 | 1,628 / 29,124 / 30,000 / 30,015 | 2,404 / 2,842 / 2,956 / 3,013 | 13 / 207 / 572 / 1,516 |
+| Most k6 VUs in use | 2,000 (cap) | 2,000 (cap) | 1,139 | 300 |
+| API CPU seconds (primary; each worker) | 69.8 | 184.7 (1.8; 61.5, 60.8, 60.6) | 68.7 | 103.1 (0.4; 35.4, 33.5, 33.8) |
+| API peak memory, all processes | 380 MB | 764 MB | 289 MB | 490 MB |
+| mongod CPU seconds / peak memory | 84.1 / 221 MB | 155.1 / 313 MB | 83.2 / 221 MB | 97.8 / 313 MB |
+
+Verifier after a5 and a6: 1,000 held seats, 1,000 live bookings, every invariant check 0. After a5, 33,089 bookings were closed as sold out: the 32,023 answered plus the 1,066 that k6 gave up on, which the API still processed.
+
+What the extra processes did:
+- At 400 per second, 3 workers kept up where one process could not: nothing dropped, median 13 ms (one process: 876 dropped, median 2.4 s). The tail is longer than one process at 250 per second (p99 572 ms against 220 ms).
+- At 3,333 per second they started 15% more attempts than one process (34,089 against 29,686) and none were refused, but the laptop as a whole ran out of CPU: the 3 workers used about one core each and mongod about 2.4, on 4 cores shared with k6. API CPU per attempt rose from 2.4 ms (a2) to 5.4 ms (a5), which fits processes slowing each other down on shared cores; this was not profiled.
+- mongod used 2.8 to 4.6 CPU ms per attempt across a2 to a6 (84.1 s / 29,686 in a2; 155.1 s / 34,089 in a5). At 3,333 attempts per second that would be about 9 to 15 cores for mongod alone, more than this laptop has. So on this laptop, no number of API processes reaches the 200,000-in-60-s line. Most of that cost is booking first: every attempt writes a booking, and a sold-out attempt closes it again.
+
 ## What this shows
 
-- On MongoDB, with booking-first and an atomic claim, 1,000 seats gave exactly 1,000 holds in each of four runs. No seat had two live bookings, no user had two, and every held seat pointed back at its booking. In a1 and a2 the attempts arrived far faster than the API could answer.
-- One API process on this laptop, with k6 on the same CPU, answered 250 attempts per second cleanly (median 13 ms, nothing dropped), and was saturated by 400 per second (377 per second completed, median 2.4 s). At saturation the API process used about one full core.
+- On MongoDB, with booking-first and an atomic claim, 1,000 seats gave exactly 1,000 holds in each of six runs. No seat had two live bookings, no user had two, and every held seat pointed back at its booking. In a1, a2 and a5 the attempts arrived far faster than the API could answer.
+- One API process on this laptop, with k6 on the same CPU, answered 250 attempts per second cleanly (median 13 ms, nothing dropped), and was saturated by 400 per second (377 per second completed, median 2.4 s). At saturation the API process used about one full core. Three worker processes answered 400 per second without dropping any.
 - A claim written as one `$or` query can be badly slow under load through plan caching, even when `explain` looks fine. Splitting it and pinning each step's index fixed that.
+- Past about 400 per second on this laptop the limit is the whole machine's CPU, shared by k6, the API and mongod, not one process.
 
 ## What this does not show
 
-- **It does not show 200,000 attempts in 60 s being handled.** The API could not keep up, so k6 sent only 28,683 (a1) and 29,686 (a2) of them. The rest were never sent, and of those sent, 6,541 (a1) and 6,414 (a2) were refused at the door. The invariants hold for the attempts that ran. STAGES.md names 200,000 in 60 s for stage 3; this falls short of it.
+- **It does not show 200,000 attempts in 60 s being handled.** The API could not keep up, so k6 sent only 28,683 (a1), 29,686 (a2) and 34,089 (a5, 3 workers) of them. The rest were never sent; of those sent, 6,541 (a1) and 6,414 (a2) were refused at the door and 1,066 (a5) timed out. The invariants hold for the attempts that ran. STAGES.md names 200,000 in 60 s for stage 3; this falls short of it, and the mongod cost per attempt says this laptop cannot reach it.
+- 3 workers were the only multi-process setting tried; 2 or 4 were not measured.
 - The capacity figures are for this laptop with k6, the API, mongod and other apps sharing 4 cores and about 1 GB of free memory. k6's own CPU use was not measured. They are not server figures, and they are not comparable with the harness, which ran in a 2-CPU sandbox with a much simpler server.
 - Where the API's CPU goes was not profiled: about 2.8 CPU ms per attempt at 250 per second (42.4 s / 15,000).
 - Latency here is k6's `http_req_duration`, measured from sending. The harness measured from the scheduled send time. When k6 has no free VU, an attempt is dropped rather than delayed, so the overload shows up in the dropped counts, not in the latency.
@@ -96,7 +126,7 @@ The explain shows the first version's sold-out case at 0 only because explain pl
 ## Files
 
 - `results/stage3/<run>/`: `k6-summary.json` (k6's full summary), `k6.log`, `verify.json`, `processes.json` (CPU and memory), `seed.log`, API logs. `results/stage3/<run>-console.txt` holds the run script's output for a2 to a4.
-- `results/stage3/smoke/`: a 2,000-attempt, 10 s check of the plumbing, first claim version (1,000 held, 1,000 sold out, nothing dropped).
+- `results/stage3/smoke/`: a 2,000-attempt, 10 s check of the plumbing, first claim version (1,000 held, 1,000 sold out, nothing dropped). `results/stage3/smoke-w3/`: the same check with 3 workers.
 - `results/stage3/explain-claim.txt`: claim plans, from `scripts/explain-claim.ts`.
 - `loadtest/scenario-a.js`, `loadtest/run-scenario-a.ps1`, `scripts/verify.ts`.
-- To run: `npm run db:local` in one terminal, then `powershell -File loadtest/run-scenario-a.ps1 -Label <name>` (optional `-Attempts`, `-DurationS`).
+- To run: `npm run db:local` in one terminal, then `powershell -File loadtest/run-scenario-a.ps1 -Label <name>` (optional `-Attempts`, `-DurationS`, `-Workers`).

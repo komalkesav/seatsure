@@ -1,0 +1,19 @@
+﻿{
+    "label":  "smoke-w3",
+    "attempts":  2000,
+    "durationS":  10,
+    "holdSeconds":  600,
+    "journeyId":  "6aea16256909f710fd6e81bc",
+    "workers":  3,
+    "wallSeconds":  13.1,
+    "apiCpuSeconds":  13.1,
+    "apiCpuSecondsPerProcess":  [
+                                    0.3,
+                                    4.2,
+                                    4.4,
+                                    4.2
+                                ],
+    "apiPeakWorkingSetMB":  423,
+    "mongodCpuSeconds":  7.4,
+    "mongodPeakWorkingSetMB":  176
+}

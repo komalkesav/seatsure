@@ -38,6 +38,8 @@ Around it: register and login, reading a train and its seat map, a script that f
 - **Hints vs trusting the planner.** Measured, not guessed: in the first full run, MongoDB reused a plan it had picked while seats were free, so every "sold out" claim read all 1,000 held seats. Splitting the claim and pinning each step's index halved mongod's CPU for the same load.
 - **Native driver vs Mongoose.** The claim uses an update pipeline (`$dateAdd` on `$$NOW`). The native driver passes it through as written.
 
+**More than one API process.** Node runs JavaScript on one core. With `API_WORKERS=3`, a primary process starts 3 workers (`node:cluster`). It hands each new connection to the next worker in turn, and the workers serve HTTP. The primary runs the sweeper, so exactly one sweeper runs. Correctness does not depend on this: MongoDB decides who gets a seat, so any number of processes can claim at once. The default stays 1, because Socket.io (stage 7) lives in the API and needs one process until it has sticky sessions and an adapter.
+
 ## The claim's query plan
 
 From `scripts/explain-claim.ts` (full output in `results/stage3/explain-claim.txt`), on a journey of 1,000 seats. Keys and documents read per claim:
@@ -52,7 +54,7 @@ Neither step scans the collection. Step 2's 0 comes from MongoDB turning `$expr:
 
 ## What can go wrong
 
-- **The API is the bottleneck.** On the owner's laptop, one Node process handled 250 attempts per second cleanly and was saturated by 400 per second. The 3,333 per second of scenario A was far beyond it: k6 could send only about 30,000 of the 200,000 attempts in the minute, and over 6,000 connections were refused. Correctness held anyway. The fix is not in this stage: the waiting queue (stage 5) lets in only what the system can take, and more API processes are a decision for the owner.
+- **The machine runs out of CPU.** On the owner's laptop, one Node process handled 250 attempts per second cleanly and was saturated by 400 per second. Three worker processes handled 400 per second cleanly. The 3,333 per second of scenario A was far beyond either: k6 could send only about 30,000 (one process) or 34,000 (three) of the 200,000 attempts in the minute. Correctness held anyway. The database alone used 2.8 to 4.6 CPU ms per attempt, mostly because booking first writes a booking even for a sold-out attempt. At 3,333 per second that is more cores than the laptop has. The answer is the waiting queue (stage 5), which lets in only what the system can take, plus a cheap "sold out" answer that skips the database.
 - **Process dies between writes.** After step 1 (booking, no seat): the sweeper closes the booking after a minute. After the claim but before the booking gets its `seatId`: the seat still points to the booking, so nothing is lost. During cancel, after freeing the seat: the sweeper closes the booking.
 - **Contention on one document.** Every request in a rush aims at the same "first free seat". Only one wins each time; the others retry inside MongoDB. Not the limit yet, but it could be on a faster API.
 - **A user with many accounts** can still hold many seats. One-per-user is per account.
@@ -70,7 +72,7 @@ Neither step scans the collection. Step 2's 0 comes from MongoDB turning `$expr:
    The hold has an expiry time stored on the seat. A sweeper frees run-out holds every 5 seconds, and a new claim can also take over a run-out hold directly, so a seat is never stuck. The old booking is marked expired, and that user can book again.
 
 4. **What did the load test show?**
-   Correctness held under heavy overload: 1,000 holds for 1,000 seats, no duplicates, no user with two. But on my laptop one API process managed only about 250 to 380 attempts per second, far below the 3,333 per second I offered it. It also showed a query that looked fine in `explain` but was slow under load because of plan caching, and splitting it halved the database's CPU. The real answer to the throughput gap is the waiting queue in the next stages.
+   Correctness held under heavy overload: 1,000 holds for 1,000 seats, no duplicates, no user with two. But on my laptop one API process managed only about 250 to 380 attempts per second, far below the 3,333 per second I offered it. Three API processes kept up at 400 per second, and then the whole laptop ran out of CPU, with the database using nearly as much as the API. The test also showed a query that looked fine in `explain` but was slow under load because of plan caching, and splitting it halved the database's CPU. The real answer to the throughput gap is the waiting queue in the next stages: let in only what the system can take.
 
 5. **Why does the database clock decide when a hold has run out?**
    If there are several API servers and their clocks differ by a few seconds, one server could think a hold has run out while another does not, and both could act on it. Using MongoDB's `$$NOW` inside the query means every request is judged by the same clock.

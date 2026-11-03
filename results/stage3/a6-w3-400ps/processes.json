@@ -1,0 +1,19 @@
+﻿{
+    "label":  "a6-w3-400ps",
+    "attempts":  24000,
+    "durationS":  60,
+    "holdSeconds":  600,
+    "journeyId":  "6aea16a211d5d0dd121fc0e1",
+    "workers":  3,
+    "wallSeconds":  63.2,
+    "apiCpuSeconds":  103.1,
+    "apiCpuSecondsPerProcess":  [
+                                    0.4,
+                                    35.4,
+                                    33.5,
+                                    33.8
+                                ],
+    "apiPeakWorkingSetMB":  490,
+    "mongodCpuSeconds":  97.8,
+    "mongodPeakWorkingSetMB":  313
+}
