@@ -1,0 +1,11 @@
+{
+  "name": "seatsure-stage1-baseline",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SeatSure stage 1: naive booking server and open-loop load generator (baseline, no protections)",
+  "dependencies": {
+    "express": "4.19.2",
+    "ioredis": "5.4.1",
+    "undici": "6.19.8"
+  }
+}

@@ -1,0 +1,1 @@
+{"seats":1000,"dbLatencyMs":3,"handled":200000,"peakInFlight":248,"eventLoopDelayMs":{"mean":10.37,"p99":14.63,"max":34.67}}

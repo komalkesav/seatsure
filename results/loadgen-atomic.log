@@ -1,0 +1,33 @@
+{
+  "label": "atomic",
+  "config": {
+    "TOTAL": 200000,
+    "DURATION_S": 60,
+    "CONNECTIONS": 512,
+    "TIMEOUT_MS": 10000,
+    "targetRatePerSec": 3333,
+    "PAY": false,
+    "HOLD_TTL_MS": 10000,
+    "PAY_PERCENT": 70
+  },
+  "achieved": {
+    "allAttemptsDispatchedInSec": 60,
+    "achievedSendRatePerSec": 3333,
+    "allResponsesReceivedInSec": 60,
+    "meanDispatchLagMs": 0.77,
+    "maxDispatchLagMs": 19.55
+  },
+  "outcomes": {
+    "confirmed_or_held_200": 1000,
+    "sold_out_409": 199000,
+    "server_error_5xx": 0,
+    "client_error_or_timeout": 0,
+    "other": 0
+  },
+  "latencyMsFromScheduledSend": {
+    "p50": 1.63,
+    "p95": 6.85,
+    "p99": 22.33,
+    "max": 1099.28
+  }
+}

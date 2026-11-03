@@ -1,0 +1,1 @@
+{"mode":"atomic","seats":1000,"holdTtlMs":10000,"handled":200000,"peakInFlight":91,"eventLoopDelayMs":{"mean":10.25,"p99":14.08,"max":35.82}}

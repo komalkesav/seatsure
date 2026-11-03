@@ -1,0 +1,10 @@
+{
+  "seatsInInventory": 1000,
+  "confirmationsIssued": 9101,
+  "distinctSeatsConfirmed": 1000,
+  "seatsConfirmedMoreThanOnce": 778,
+  "mostConfirmationsForOneSeat": 134,
+  "passengersWithoutARealSeat": 8101,
+  "overbookedBy": 8101,
+  "usersConfirmedMoreThanOnce": 0
+}

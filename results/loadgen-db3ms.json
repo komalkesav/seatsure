@@ -1,0 +1,30 @@
+{
+  "label": "db3ms",
+  "config": {
+    "TOTAL": 200000,
+    "DURATION_S": 60,
+    "CONNECTIONS": 512,
+    "TIMEOUT_MS": 10000,
+    "targetRatePerSec": 3333
+  },
+  "achieved": {
+    "allAttemptsDispatchedInSec": 60,
+    "achievedSendRatePerSec": 3333,
+    "allResponsesReceivedInSec": 60.01,
+    "meanDispatchLagMs": 0.83,
+    "maxDispatchLagMs": 39.9
+  },
+  "outcomes": {
+    "confirmed_200": 18056,
+    "sold_out_409": 181944,
+    "server_error_5xx": 0,
+    "client_error_or_timeout": 0,
+    "other": 0
+  },
+  "latencyMsFromScheduledSend": {
+    "p50": 5.05,
+    "p95": 12.63,
+    "p99": 144.93,
+    "max": 1610.68
+  }
+}

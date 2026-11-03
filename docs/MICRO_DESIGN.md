@@ -1,0 +1,140 @@
+# Micro design: one level down
+
+Each section says what to build and why. Anything marked "to verify" must be checked against current docs or measured before it is relied on.
+
+## 1. Atomic seat claim
+
+One `findOneAndUpdate` on the `seats` collection. MongoDB applies a single-document update atomically, so two requests cannot both take the same seat.
+
+- Filter: same `journeyId` and `class`, and either `status: 'free'`, or `status: 'held'` with an expired hold. Express "expired" with `$expr: { $lte: ['$holdExpiresAt', '$$NOW'] }` so the database clock decides, not the API server's clock.
+- Update: an update pipeline (array form) that sets `status: 'held'`, `heldBy`, `bookingId`, `payStarted: false` and `holdExpiresAt` to `$$NOW` plus the hold length (`$dateAdd`).
+- Sort: by seat number so seats fill in order. Returns the updated document, or null when none match.
+- Null means sold out. Return 409.
+- Needs MongoDB 5.0 or newer (`$dateAdd`). Use the 7.x image. Using the native driver avoids the casting surprises Mongoose has with pipeline updates.
+- Contention note (to measure): when thousands of requests chase the "first free seat", they fight over one document. If the load test shows this is slow, try starting each request at a different coach (for example by user id) so they hit different documents. Do this only if measurement shows a problem.
+
+## 2. One seat per user per journey (booking first)
+
+Create the booking before claiming the seat.
+
+1. Insert the booking with `active: true`. The unique partial index on (userId, journeyId) where `active` is true rejects a second active booking from the same user, even when two requests race. Return 409 "already have a booking".
+2. Claim the seat (section 1), storing the booking id on it.
+3. If no seat: set the booking `active: false`, status `cancelled`, return 409.
+4. If the process dies between steps 1 and 2, the booking has no seat. The sweeper cancels `pending_payment` bookings that have no seat after one minute.
+
+Idempotency: the client sends an `Idempotency-Key` header. A repeat with the same key returns the original result instead of creating a second booking (unique index on userId and key).
+
+## 3. Hold expiry
+
+- A hold is `status: 'held'` plus `holdExpiresAt`. There is no timer in memory.
+- Lazy release: an expired hold already counts as claimable in the claim filter, so a seat is never stuck.
+- Sweeper: every 5 seconds, find seats with `status: 'held'` and `holdExpiresAt <= now`, release them (or promote the waitlist, section 8), mark their booking `expired` and `active: false`, and emit live updates. The sweeper exists so the seat counts and the seat map stay correct when nobody is claiming.
+- Do not use a MongoDB TTL index for this. A TTL index deletes documents; it does not reset them.
+- Hold length: 10 minutes in config for the real app, 10 seconds in tests and load tests (config, not hard-coded).
+
+## 4. Payment window
+
+When the user starts payment, extend the hold once so a payment in progress cannot lose its seat.
+
+- Atomic update: filter `{ _id, status: 'held', heldBy: userId, payStarted: false, holdExpiresAt > $$NOW }`, set `payStarted: true` and `holdExpiresAt` to now plus the pay window (5 minutes in config).
+- Only once, so a user cannot hold a seat forever.
+- If the filter matches nothing, the hold has already gone: return 410 and do not create a Razorpay order.
+
+## 5. Razorpay (test mode)
+
+Create order:
+- Server calls the Orders API with amount in paise, currency INR, receipt = booking id, notes with the booking id. Store `razorpayOrderId` on the booking.
+- Never take the amount from the client. Read the price from the journey.
+
+Client:
+- Razorpay Checkout opens with the order id. On success it returns order id, payment id and signature to the client, which sends them to `POST /bookings/:id/verify`.
+
+Verify (client callback):
+- Compute HMAC SHA256 of `orderId|paymentId` with the key secret. Compare with the signature using a constant-time compare. Reject on mismatch.
+
+Webhook (the authority):
+- Route uses `express.raw`, because the signature is over the exact raw body. Compute HMAC SHA256 of the raw body with the webhook secret and compare with the `X-Razorpay-Signature` header. Reject on mismatch.
+- Deduplicate on the event id header. Run the confirm below first, then insert the event id into `webhookEvents`. A repeat delivery finds the id and returns 200. If the process died before the insert, the repeat just runs the confirm again, which is safe because confirm is idempotent. Do not insert first: a crash after the insert would make the retry skip the confirm and lose the booking.
+- Handle `payment.captured` (and `order.paid`). Look up the booking by order id. Check the amount equals the booking amount.
+- To verify against current Razorpay docs: exact event names, header names, and the dashboard auto-capture setting. If auto-capture is off, capture through the API.
+
+Confirm (one function used by both callback and webhook, safe to run twice):
+- Atomic update on the seat: filter `{ _id: seatId, status: 'held', bookingId }`, set `confirmed`. Then set the booking `confirmed` with the payment id.
+- If the booking is already confirmed with the same payment id, return success without changes.
+- If the seat is already `confirmed` for this booking but the booking is still `pending_payment` (a crash between the two writes), finish the booking update and return success.
+- If the seat update matches nothing (hold was lost), call the Razorpay refund API for that payment, set the booking `refunded` and `active: false`. This is invariant I6.
+
+Local webhook testing needs a public HTTPS address (a tunnel such as ngrok or cloudflared in development, the EC2 address in deployment).
+
+## 6. Waiting queue (Redis)
+
+Purpose: let users in at a rate the database can take, in the order they arrived.
+
+- Join: `INCR queue:{journeyId}:seq` for an arrival number, then `ZADD queue:{journeyId} NX <number> <userId>`. NX means a user cannot join twice. Position is `ZRANK`.
+- Heartbeat: each position check sets `queue:{journeyId}:alive:{userId}` with a 30 second expiry. The admission worker skips users whose key is gone, so closed browsers do not use up slots.
+- Admission worker: every second, one Lua script pops up to N users from the front, skips dead ones, and for each live one sets `admit:{journeyId}:{userId}` with a 120 second expiry. One script so a crash cannot pop a user without admitting them.
+- N (admissions per second) is config. Set it from a measured claim rate, not a guess. Record where the number came from.
+- `POST /bookings` for a journey with `rush` on requires a valid admission key; otherwise 403 with the user's queue status.
+- Position updates: the client polls every 3 to 5 seconds with random jitter. Later this can move to Socket.io.
+- Fairness limit: the queue is first come, first served per account. It does not stop one person with many accounts.
+
+## 7. Rate limiting and bot blocking
+
+- Token bucket in Redis, one Lua script so the check and the update are atomic. Keys per IP and per user. Over the limit returns 429 with `Retry-After`.
+- Stricter limits on register, login, queue join and booking than on reads.
+- One queue entry per user (section 6) and one active booking per user (section 2).
+- Behind Nginx, read the client IP from a trusted forwarded header only. Trusting it blindly lets anyone fake an IP.
+- Optional, only if the owner asks: a small proof-of-work on queue join (the client must find a hash with a set number of leading zeros, the server checks it cheaply). It slows scripts that mass-join.
+- Be honest in all docs: this stops floods and naive scripts. It does not stop a determined operator with many IPs and accounts.
+
+## 8. Waitlist
+
+- A user can join the waitlist for a class when it is sold out. Unique on (journeyId, class, userId).
+- When a seat frees (cancel, or expired hold), run `promoteNext` before the seat is ever shown as free:
+  1. Atomically take the oldest `waiting` entry (`findOneAndUpdate`, sort by `joinedAt`, set `promoting`).
+  2. If there is one: update the seat in place from its current state straight to `held` for that user, with a new booking and hold. The seat never passes through `free` (invariant I7). Notify the user. They have the pay window to pay; if they do not, the hold expires and the next person is promoted.
+  3. If there is none: set the seat `free`.
+- Cancelling a confirmed booking: cancel the booking, start a Razorpay refund, then promote.
+- To test: cancel a seat while many fresh claims are running; the freed seat must go to the waitlist, not to a fresh claim.
+
+## 9. Live updates (Socket.io)
+
+- Room per journey: `journey:{id}`. Socket authenticates with the JWT in the handshake.
+- On any seat change, queue `{ seatId, status }` and flush to the room every 250 ms as one batch with the journey's `seq` number.
+- Client loads the full seat map over HTTP first, then applies batches. If a batch's `seq` skips a number, or the socket reconnects, reload the full map.
+- One instance only for now. More than one would need the Socket.io Redis adapter (optional later).
+
+## 10. Auth and security basics
+
+- bcrypt (cost 10) for passwords. JWT (HS256) access token, 1 hour, `sub` is the user id. Secret from the environment.
+- zod validates every request body and param. helmet for headers. CORS allow-list of the web origin.
+- Webhook route is the only one without JWT; it relies on the signature.
+- Log request id, user id, journey id. Never log passwords, tokens or Razorpay secrets.
+
+## 11. Tests
+
+- Concurrency: fire 200 simultaneous claims at 50 free seats. Exactly 50 succeed, all on different seats, and 150 get 409.
+- Same user, 20 simultaneous bookings: exactly one succeeds (invariant I4).
+- Expiry: set `holdExpiresAt` into the past directly in the database, then check that a new claim gets the seat and the old booking is marked expired.
+- Payment: bad signature rejected; good signature accepted; duplicate webhook confirms once; amount mismatch rejected; payment after hold lost is refunded (use a fake Razorpay client behind an interface in tests).
+- Queue: order is first come first served; admission never exceeds N per second; dead clients are skipped.
+- Waitlist: invariant I7 test from section 8.
+- Use a real MongoDB replica set for these. A mocked database cannot show a race.
+
+## 12. Load tests and the verifier
+
+- k6 with the `constant-arrival-rate` executor, so requests arrive on schedule whatever the server does (the same open-loop idea as the harness).
+- Scenario A (stage 3): direct claim, no queue. 200,000 attempts over 60 seconds for 1,000 seats, one attempt per user. Compare with RESULTS-stage2.md.
+- Scenario B (stage 8): full flow with queue, rate limits and simulated payment through a fake Razorpay client. Record how many requests reach the claim and at what rate.
+- `scripts/verify.ts` reads MongoDB after each run and checks invariants I1 to I4: seats per booking, confirmed or held seats against inventory, users with more than one active booking. It prints a table.
+- Report format: same as RESULTS-stage2.md, including what ran, the machine, how many runs, and what it does not show. The k6 and the app share one PC, so latency numbers are not comparable with the harness.
+- If k6 ends up in the project, add it back to the Skills section of the resume.
+
+## 13. Delivery
+
+- `api/Dockerfile` and `web/Dockerfile`: multi-stage, run as a non-root user.
+- `docker-compose.yml`: api, web (Nginx), MongoDB as a single-node replica set (needed for transactions and for realistic behaviour), Redis. Replica set is initialised by a small init script.
+- GitHub Actions `ci.yml`: install, lint, typecheck, test (with MongoDB replica set and Redis services). `deploy.yml`: build images, push, then SSH to EC2 and run `docker compose pull && docker compose up -d`.
+- EC2: one small instance, security group open on 80 and 443 only, HTTPS if a domain is available. Check the current AWS free-tier terms before creating it, and stop the instance when not in use.
+- Razorpay webhook URL points to the deployed HTTPS address.
+- A smoke test script that registers, logs in, books and checks health, run after each deploy.

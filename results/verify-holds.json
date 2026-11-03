@@ -1,0 +1,13 @@
+{
+  "seatsInInventory": 1000,
+  "confirmationsIssued": 1000,
+  "distinctSeatsConfirmed": 1000,
+  "seatsConfirmedMoreThanOnce": 0,
+  "passengersWithoutARealSeat": 0,
+  "overbookedBy": 0,
+  "usersConfirmedMoreThanOnce": 0,
+  "seatsMarkedTakenAtEnd": 1000,
+  "seatsConfirmedInBitmapAtEnd": 1000,
+  "holdsStillOpenAtEnd": 0,
+  "holdsReleasedAfterExpiry": 517
+}

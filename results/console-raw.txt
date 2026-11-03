@@ -1,0 +1,42 @@
+== loadgen (raw, db latency 0 ms) ==
+{
+  "label": "raw",
+  "config": {
+    "TOTAL": 200000,
+    "DURATION_S": 60,
+    "CONNECTIONS": 512,
+    "TIMEOUT_MS": 10000,
+    "targetRatePerSec": 3333
+  },
+  "achieved": {
+    "allAttemptsDispatchedInSec": 60,
+    "achievedSendRatePerSec": 3333,
+    "allResponsesReceivedInSec": 60,
+    "meanDispatchLagMs": 0.94,
+    "maxDispatchLagMs": 69.65
+  },
+  "outcomes": {
+    "confirmed_200": 9101,
+    "sold_out_409": 190899,
+    "server_error_5xx": 0,
+    "client_error_or_timeout": 0,
+    "other": 0
+  },
+  "latencyMsFromScheduledSend": {
+    "p50": 1.83,
+    "p95": 18.85,
+    "p99": 157.98,
+    "max": 1842.25
+  }
+}== server stats ==
+{"seats":1000,"dbLatencyMs":0,"handled":200000,"peakInFlight":239,"eventLoopDelayMs":{"mean":10.45,"p99":19.51,"max":51.9}}== verify ==
+{
+  "seatsInInventory": 1000,
+  "confirmationsIssued": 9101,
+  "distinctSeatsConfirmed": 1000,
+  "seatsConfirmedMoreThanOnce": 778,
+  "mostConfirmationsForOneSeat": 134,
+  "passengersWithoutARealSeat": 8101,
+  "overbookedBy": 8101,
+  "usersConfirmedMoreThanOnce": 0
+}

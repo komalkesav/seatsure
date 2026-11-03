@@ -1,0 +1,1 @@
+{"mode":"holds","seats":1000,"holdTtlMs":10000,"handled":201117,"peakInFlight":107,"eventLoopDelayMs":{"mean":10.27,"p99":14.43,"max":54.2}}

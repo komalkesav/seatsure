@@ -1,0 +1,1 @@
+fixed server on :3000, mode=atomic, seats=1000, holdTtlMs=10000
