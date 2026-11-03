@@ -75,6 +75,23 @@ describe('payment (MICRO_DESIGN sections 4 and 5)', () => {
       expect((await t.c.seats.findOne({ _id: seatOid }))?.holdExpiresAt).toEqual(seat?.holdExpiresAt);
     });
 
+    test('never shortens a hold that has more time left than the pay window', async () => {
+      // Found in the real test-mode run: a 10-minute hold was cut to 5 when Pay was pressed.
+      const journeyId = await seedJourney(t.db, { coaches: 1, seatsPerCoach: 1 });
+      const [user] = newUsers(1);
+      const held = await book(t, user!, journeyId);
+      const later = new Date(Date.now() + 20 * 60_000);
+      await t.c.seats.updateOne({ journeyId }, { $set: { holdExpiresAt: later } });
+
+      const pay = await asUser(t, user!).post(`/api/bookings/${held.body.booking.id}/pay`);
+
+      expect(pay.status).toBe(200);
+      const seat = await t.c.seats.findOne({ journeyId });
+      expect(seat?.payStarted).toBe(true);
+      expect(seat?.holdExpiresAt).toEqual(later);
+      expect(new Date(pay.body.holdExpiresAt as string)).toEqual(later);
+    });
+
     test('a hold that already ran out gets 410 and no order', async () => {
       const journeyId = await seedJourney(t.db, { coaches: 1, seatsPerCoach: 1 });
       const [user] = newUsers(1);

@@ -40,7 +40,7 @@ Idempotency: the client must send an `Idempotency-Key` header (8 to 100 characte
 
 When the user starts payment, extend the hold once so a payment in progress cannot lose its seat.
 
-- Atomic update: filter `{ bookingId, status: 'held', heldBy: userId, payStarted: false, holdExpiresAt > $$NOW }`, set `payStarted: true` and `holdExpiresAt` to now plus the pay window (5 minutes in config).
+- Atomic update: filter `{ bookingId, status: 'held', heldBy: userId, payStarted: false, holdExpiresAt > $$NOW }`, set `payStarted: true` and `holdExpiresAt` to the later of its current value and now plus the pay window (5 minutes in config). The later one, because a hold with more than 5 minutes left must not be cut short by pressing "pay" early (owner's OK, 2026-11-04, after the real test-mode run showed a 10-minute hold cut to 5).
 - Only once, so a user cannot hold a seat forever. Pressing "pay" again returns the order already made, without extending; if the first press is still creating it, 409 `in_progress`.
 - If the filter matches nothing and no payment is under way, the hold has already gone: return 410 and do not create a Razorpay order.
 - If Razorpay fails to create the order, `payStarted` goes back to false so the next press can try again (the hold keeps its new end).

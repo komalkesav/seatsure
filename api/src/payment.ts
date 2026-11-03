@@ -29,7 +29,8 @@ export async function startPayment(
   // forever by pressing "pay" again.
   const extended = await seats.findOneAndUpdate(
     { bookingId, status: 'held', heldBy: userId, payStarted: false, ...HOLD_LIVE },
-    [{ $set: { payStarted: true, holdExpiresAt: { $dateAdd: { startDate: '$$NOW', unit: 'second', amount: payWindowSeconds } } } }],
+    // The later of the two ends: pressing "pay" early must not cut a long hold short.
+    [{ $set: { payStarted: true, holdExpiresAt: { $max: ['$holdExpiresAt', { $dateAdd: { startDate: '$$NOW', unit: 'second', amount: payWindowSeconds } }] } } }],
     { returnDocument: 'after' },
   );
   if (!extended) {

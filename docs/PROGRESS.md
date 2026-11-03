@@ -113,8 +113,8 @@ Done and verified (38 tests, 5 runs in a row; typecheck and lint clean):
 Not done yet (step 5 of the plan):
 - The webhook in the Dashboard (owner), one real test-mode payment end to end, `docs/notes/stage-4.md`.
 
-Found in the real run:
-- The pay window sets the hold's end to now plus 5 minutes, as MICRO_DESIGN section 4 says, but with a 10-minute hold that shortens it: a booking held until 19:38 was cut to 19:33 when Pay was pressed. The section's aim is to extend. Proposed fix (needs the owner's OK, test first): the later of the current end and now plus the pay window.
+Found in the real run, and fixed:
+- The pay window set the hold's end to now plus 5 minutes, as MICRO_DESIGN section 4 said, but with a 10-minute hold that shortened it: a booking held until 19:38 was cut to 19:33 when Pay was pressed. Fixed with the owner's OK (2026-11-04): the hold now ends at the later of its current end and now plus the pay window. Test first (`never shortens a hold ...` in `api/test/payment.test.ts`, seen failing with 20 minutes cut to 5); 39 tests pass 3 runs in a row.
 
 Running it on this PC:
 - Claude Code's command sandbox answers every outside host name with 192.0.2.1, so anything that calls Razorpay or Cloudflare (the API, cloudflared) runs in the owner's Terminal panel, outside the sandbox. Seeding and local checks work inside it.
@@ -122,6 +122,7 @@ Running it on this PC:
 
 Decisions changed (with the owner's OK):
 - Razorpay is called with plain `fetch`, no `razorpay` package (owner, 2026-11-03).
+- Pay window: the later of the hold's end and now plus 5 minutes, not always now plus 5 minutes (owner, 2026-11-04; MICRO_DESIGN section 4).
 
 For the owner to confirm:
 - The client callback asks Razorpay whether the payment was captured before confirming (one extra API call), because a signature alone does not prove capture.
