@@ -10,7 +10,7 @@ import { HttpError, ObjectIdString, parseId } from '../http';
 import { confirmPayment, startPayment } from '../payment';
 import type { PaymentGateway } from '../payments/gateway';
 import { checkoutSignatureOk } from '../payments/signatures';
-import { clearSoldOut, isSoldOut, markSoldOut, orUnavailable, queueStatus, type QueueDeps } from '../queue';
+import { clearSoldOut, isSoldOut, markSoldOut, orUnavailable, queueStatus, takeClaimSlot, type QueueDeps } from '../queue';
 import { rateLimit, type Limits } from '../ratelimit';
 
 const CreateBody = z.object({ journeyId: ObjectIdString, class: z.string().min(1).max(8) });
@@ -62,7 +62,8 @@ export function bookingRoutes({ db, config, gateway, queue, limits, logger }: Bo
     // Turned away from Redis before MongoDB is touched (PERFORMANCE rule 1):
     // in a rush only admitted users get through, and right after a sold-out
     // answer the next ones get the same answer without a claim.
-    if (await queue.isRush(body.journeyId)) {
+    const rush = await queue.isRush(body.journeyId);
+    if (rush) {
       const status = await orUnavailable(queueStatus(queue, journeyId, userId.toHexString(), false), logger);
       if (status.state !== 'admitted') {
         res.status(403).json({ error: 'not_admitted', queue: status });
@@ -71,6 +72,13 @@ export function bookingRoutes({ db, config, gateway, queue, limits, logger }: Bo
     }
     if (await isSoldOut(queue, journeyId, body.class)) {
       res.status(409).json({ error: 'sold_out' });
+      return;
+    }
+    // Last, so sold-out answers never use up a slot. The admission lasts 120 s,
+    // long enough to come back a second later.
+    if (rush && !(await orUnavailable(takeClaimSlot(queue, journeyId, config.ADMIT_PER_SECOND), logger))) {
+      res.set('Retry-After', '1');
+      res.status(429).json({ error: 'claim_busy' });
       return;
     }
 

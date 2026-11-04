@@ -93,7 +93,8 @@ Purpose: let users in at a rate the database can take, in the order they arrived
   - N is per rush journey: two rush journeys at once let in N each.
   - One admission round a second; the next is scheduled when the last ends, so rounds never overlap or come faster. It runs once: in the single process, or in the cluster primary next to the sweeper.
   - Booking does not use up the admission: within its 120 s a user can retry after a timeout; one live booking per user (section 2) still holds.
-  - Claims per second stay at or under N on average, not in every second: users let in by different rounds can send their bookings in the same second.
+  - Admission alone kept claims at or under N only on average: users let in by different rounds sent their bookings in the same second (busiest second 2.4 times N, RESULTS-stage5.md).
+  - So a claim limit sits just before the claim for rush journeys (owner's OK, 2026-11-04): a counter per second of Redis's clock lets N bookings through each second; the rest get 429 `claim_busy` with `Retry-After: 1` and retry with the same idempotency key. It comes after the sold-out check, so sold-out answers never use a slot. With it, claims stayed at 50 a second in the runs (at most 52 counted by the API's clock).
   - The rush flag is read from MongoDB at most every 5 s per journey and kept in memory, so a request that will be turned away costs no database read.
   - Without Redis, rush routes answer 503 `queue_unavailable`; bookings for journeys without a rush still work.
 

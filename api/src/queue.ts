@@ -159,6 +159,25 @@ export function startAdmissions(q: QueueDeps, perSecond: number, logger: Logger)
   };
 }
 
+// KEYS: the journey's claim counter prefix. ARGV: most claims a second.
+// A counter per second of Redis's clock: answers 1 while this second still
+// has room. Kept 2 s, so the next second starts from zero.
+const CLAIM_SLOT = new LuaScript(`
+local key = KEYS[1] .. redis.call('TIME')[1]
+local n = redis.call('INCR', key)
+if n == 1 then redis.call('EXPIRE', key, 2) end
+if n <= tonumber(ARGV[1]) then return 1 end
+return 0
+`);
+
+// Admission alone keeps claims under the rate only on average: users learn
+// they were let in at their next check-in, 3 to 5 s later, so several rounds
+// can book in the same second (RESULTS-stage5.md, busiest second 2.4 times
+// the rate). This caps every second at the rate the claim was sized for.
+export async function takeClaimSlot(q: QueueDeps, journeyId: string, perSecond: number): Promise<boolean> {
+  return (await CLAIM_SLOT.run(q.redis, [q.keys.claims(journeyId)], [perSecond])) === 1;
+}
+
 // The queue has no fallback: without Redis nobody can be let in fairly, so
 // rush routes answer 503 (ARCHITECTURE, failure cases).
 export async function orUnavailable<T>(work: Promise<T>, logger: Logger): Promise<T> {

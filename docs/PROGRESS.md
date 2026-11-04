@@ -10,7 +10,7 @@ Update this at the end of every stage. A feature goes under "verified" only when
 | 2 | Atomic claim and expiring holds (Redis stand-in) | Done and verified (harness/RESULTS-stage2.md) |
 | 3 | Core on MongoDB | Done and accepted by the owner (2026-11-03). The 200,000-in-60-s rush moved to stage 8 (RESULTS-stage3.md) |
 | 4 | Razorpay payment | Closed by the owner (2026-11-04) without the real test-mode payment; tests pass, real test orders created |
-| 5 | Queue, rate limits, bot blocking | Built, tested and run; claims under the cap on average, not in every second (owner to decide on the fix) |
+| 5 | Queue, rate limits, bot blocking | Done and verified (2026-11-04): claims held at the configured rate with the claim limit (RESULTS-stage5.md) |
 | 6 | Frontend | Not started |
 | 7 | Live updates and waitlist | Not started |
 | 8 | Full-stack load test and report | Not started |
@@ -24,7 +24,7 @@ The SeatSure bullets on the resume, in plain words, and the evidence needed befo
 |---|---|---|
 | A booking app for the moment bookings open, when a crowd goes for the same few seats | Stage 6 done | Working app, notes |
 | Tested a basic version first under heavy load and found it sold the same seat to many people | Already true | harness/RESULTS.md |
-| Waiting queue and bot blocking to control the rush | Stage 5 done | Stage 5 run and tests |
+| Waiting queue and bot blocking to control the rush | Stage 5 done | Stage 5 tests and runs (done): with the queue, claims held at 50 a second against 150 arriving, on the owner's laptop. Bot blocking stops floods and naive scripts only (notes, stage 5) |
 | Holding each seat while the user pays | Stage 3 and 4 done | Stage 3 tests and run |
 | Confirming a booking only after payment is verified | Stage 4 done | Signature and webhook tests (done). One test-mode payment: **skipped**, so this rests on tests with a fake gateway; real test orders were created, no real payment confirmed |
 | Moving the waitlist up after a cancellation | Stage 7 done | Waitlist tests |
@@ -140,11 +140,13 @@ Open problems:
 
 ### Stage 5 (2026-11-04)
 
-Where it stands: built, tested against Redis (Memurai) and run. One "done when" line is met only on average: claims per second stayed under the configured rate over each queue run, but not in every second (RESULTS-stage5.md). A fix is proposed below for the owner to decide.
+Where it stands: done. Built, tested against Redis (Memurai) and run. The first runs showed claims under the configured rate only on average; with the owner's OK a per-second claim limit was added, test first, and two more runs held 50 a second (RESULTS-stage5.md).
 
 Environment: Memurai Developer 4.1.2 (reports Redis 7.2.5), installed by the owner with winget. The install first failed because lookups on this PC sometimes return a dummy address (stage 4 open problems: a campus IPv6 DNS server). IPv6 on "Ethernet 2" was still on after the owner's change (`Get-NetAdapterBinding` said Enabled: True), so that problem remains.
 
-Done and verified (52 tests, 3 runs in a row against Memurai; typecheck and lint clean):
+Done and verified (54 tests, 3 runs in a row against Memurai; typecheck and lint clean):
+- Claim limit for rush journeys (`takeClaimSlot` in `api/src/queue.ts`), tests in `api/test/queue.test.ts`: with 3 a second, 6 admitted bookings in one second give 3 through and 3 × 429 `claim_busy` with `Retry-After: 1`, only 3 bookings written, and the 3 get through a second later; no limit without a rush. The first test was seen failing (6 through) before the code.
+- Runs q3 and q4 with the limit: claims reached MongoDB at 50 a second until sold out; busiest second 50 (q4) and 52 (q3, counted by the API's clock; the limit counts by Redis's). All invariants held; 637 and 692 retries after 429.
 - Waiting queue (`api/src/queue.ts`, `api/src/routes/queue.ts`), tests in `api/test/queue.test.ts`: order kept; joins at the same moment get different places; one entry per user (10 joins at once); at most N per round; the worker lets in no more than N a second (5 a second for 3.5 s); users whose heartbeat ran out are skipped without using a place; a rush booking needs an admission (403 with the queue status, no booking written); no queue without a rush; sold-out shortcut, cleared by a cancel; with Redis unreachable a rush booking gets 503 and a journey without a rush still books.
 - Token-bucket rate limits (`api/src/ratelimit.ts`), tests in `api/test/ratelimit.test.ts`: 429 with `Retry-After`; a made-up `X-Forwarded-For` gets no fresh allowance when no proxy is trusted; booking limited per user while another user still books.
 - Runs (RESULTS-stage5.md, `results/stage5/`): 1,500 users at 150 a second for 1,000 seats. Without the queue, claims reached MongoDB at 150 a second. With the queue at 50 a second, claims averaged 43.7 and 47.7 a second (runs q2, q1). All invariants held in all three runs; 495 of 500 "sold out" answers came from the Redis flag.
@@ -155,14 +157,15 @@ Done, not verified:
 - The sold-out flag after the sweeper frees a hold (it runs out within 3 s): not tested.
 
 Not done:
-- **Claims stay under the configured rate in every second.** The busiest second had 120 (q2) and 123 (q1) claims against 50: users learn they were admitted only at their next check-in, 3 to 5 s later. Proposed fix, for the owner to decide: a per-journey token bucket right before the claim for rush bookings (refill N a second, small burst), answering 429 with `Retry-After: 1` when full, and the page retrying. Test first, then rerun q.
 - Memurai's CPU during the runs: the run script could not read it.
+- The page's side of the claim limit (wait and retry on 429 `claim_busy`): stage 6. Only k6 does it so far.
 
-Evidence files: `RESULTS-stage5.md`, `results/stage5/q1`, `q2`, `a-noqueue`, `api/test/queue.test.ts`, `api/test/ratelimit.test.ts`, `docs/notes/stage-5.md`.
+Evidence files: `RESULTS-stage5.md`, `results/stage5/q1` to `q4`, `a-noqueue`, `api/test/queue.test.ts`, `api/test/ratelimit.test.ts`, `docs/notes/stage-5.md`.
 
 Decisions changed (with the owner's OK):
 - Redis on this PC: Memurai Developer (Windows), chosen by Claude after the owner answered "id" (read as "I don't know") and said "build". Production (stage 9) still uses Redis from docker-compose.
 - `ioredis` 6.0.0 added (on the decisions list).
+- Claim limit before the claim for rush journeys, `ADMIT_PER_SECOND` a second (owner, 2026-11-04: "Yes, add it"), after the first runs showed bursts of 2.4 times the rate.
 
 For the owner to confirm (MICRO_DESIGN sections 6 and 7, "As built"):
 - New routes `POST` and `GET /api/journeys/:id/queue`; N per rush journey; admission not used up by booking; 5-s in-memory rush flag.

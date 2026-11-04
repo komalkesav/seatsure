@@ -34,6 +34,7 @@ export interface TestAppOptions {
   redis?: boolean;
   redisUrl?: string;
   rateLimits?: 'on' | 'off';
+  admitPerSecond?: number;
 }
 
 export async function startTestApp(name: string, opts: TestAppOptions = {}): Promise<TestContext> {
@@ -64,7 +65,7 @@ export async function startTestApp(name: string, opts: TestAppOptions = {}): Pro
     REDIS_URL: redisUrl,
     // Each app has its own keys, so test files running side by side never share a queue or a bucket.
     REDIS_PREFIX: `test:${name}:${Date.now()}:`,
-    ADMIT_PER_SECOND: 250,
+    ADMIT_PER_SECOND: opts.admitPerSecond ?? 250,
     RATE_LIMITS: opts.rateLimits ?? 'off',
     TRUST_PROXY: '',
   };

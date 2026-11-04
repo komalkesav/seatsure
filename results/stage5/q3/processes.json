@@ -1,0 +1,13 @@
+﻿{
+    "label":  "q3",
+    "users":  1500,
+    "arriveS":  10,
+    "admitPerSecond":  50,
+    "journeyId":  "6aeaf857c27908667f1b3fa0",
+    "wallSeconds":  37.8,
+    "apiCpuSeconds":  18.4,
+    "apiPeakWorkingSetMB":  198,
+    "mongodCpuSeconds":  4.5,
+    "redisProcess":  "memurai",
+    "redisCpuSeconds":  0
+}

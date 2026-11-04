@@ -24,6 +24,7 @@ export function redisKeys(prefix: string) {
     admit: (j: string, u: string) => `${prefix}admit:${j}:${u}`,
     bucket: (rule: string, id: string) => `${prefix}rl:${rule}:${id}`,
     soldOut: (j: string, cls: string) => `${prefix}soldout:${j}:${cls}`,
+    claims: (j: string) => `${prefix}claims:${j}:`, // + a second of Redis's clock
   };
 }
 

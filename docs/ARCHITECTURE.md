@@ -42,6 +42,7 @@ All start with `REDIS_PREFIX` (`seatsure:` by default). Redis never decides who 
 - `admit:{journey}:{user}`: admission, 120 s.
 - `rl:{rule}:{address or user}`: token bucket (tokens, last refill).
 - `soldout:{journey}:{class}`: sold-out shortcut, 3 s.
+- `claims:{journey}:{second}`: claim limit, bookings let through to the claim in that second of Redis's clock, 2 s.
 
 ## Seat states
 

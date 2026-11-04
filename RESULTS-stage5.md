@@ -31,11 +31,30 @@ Other measurements (q2): time from joining to being admitted, median 12.1 s, p95
 
 - Without the queue, requests reached the claim at the rate they arrived: 150 a second until the seats were gone, about 7 s.
 - With the queue at 50 a second, claims averaged 43.7 and 47.7 a second over 21 to 23 s, at or under the configured rate.
-- **But not in every second.** In both queue runs, the third second had 120 and 123 claims, about 2.4 times the configured 50, and a few later seconds went above 50 as well. The cause: a user learns they were admitted only at their next check-in, 3 to 5 s later, so users admitted by several rounds book in the same second. Stage 5's "no more than the configured rate" is met on average, not per second.
+- **But not in every second.** In both queue runs, the third second had 120 and 123 claims, about 2.4 times the configured 50, and a few later seconds went above 50 as well. The cause: a user learns they were admitted only at their next check-in, 3 to 5 s later, so users admitted by several rounds book in the same second. With admission alone, "no more than the configured rate" is met on average, not per second.
+- With the claim limit added (q3, q4, below), claims reached MongoDB at 50 a second until sold out: no second above 50 in q4, and at most 52 in q3, counted by the API's clock.
+
+## After adding the claim limit (runs q3, q4)
+
+What changed (owner's OK, 2026-11-04): for a rush journey, a counter per second of Redis's clock lets at most `ADMIT_PER_SECOND` bookings reach the claim each second; the rest get 429 `claim_busy` with `Retry-After: 1`, and scenario Q's users wait that long plus up to 0.5 s of jitter, then retry with the same idempotency key. Same settings as q2 otherwise (1,500 users at 150 a second, 50 a second, 1,500 pre-allocated VUs).
+
+| Run | Users started by k6 | Booked (201) | Sold out (409) | Retries after 429 | Claims reaching MongoDB | Seconds with claims | Claims per second, average | Busiest second |
+|---|---|---|---|---|---|---|---|---|
+| q3 | 1,501 | 1,000 | 501 | 637 | 1,007 | 24 | 42.0 | 52 |
+| q4 | 1,501 | 1,000 | 501 | 692 | 1,010 | 24 | 42.1 | 50 |
+
+Claims per second, second by second:
+- q3: 50 50 51 49 51 49 50 50 50 50 51 49 51 49 50 51 49 50 52 48 1 3 1 2
+- q4: 4 50 50 50 50 50 50 50 50 50 50 50 50 50 50 50 50 50 50 50 50 1 2 3
+
+Both runs: every invariant check passed, 1,000 seats held, no failed requests in k6. Time from joining to being admitted: median 12.3 s (q3) and 12.1 s (q4), max 24.5 s in both. HTTP answer time over all requests: p95 59.0 ms and 52.9 ms, p99 160.1 ms and 68.5 ms (q2 without the limit: p95 17.7 ms, p99 50.5 ms). k6 counted 1,501 users, one more than planned.
+
+The seconds above 50 in q3 (51 and one 52) come in pairs with the next second (51 then 49, 52 then 48), each pair adding to 100. A likely reason, not shown by the run: the counter uses Redis's clock when the slot is taken, while `createdAt` is the API's clock a few milliseconds later, so a booking that took a slot at the very end of a second is counted in the next one.
 
 ## What it does not show
 
-- Two queue runs and one comparison run; no spread between runs beyond the two queue runs shown.
+- Two queue runs before the claim limit, two after, and one comparison run; no spread beyond what is shown.
+- Real users waiting for "retry in 1 s": the 429s cost each retried user a second or two, and the answer times went up (p95 17.7 ms to 53 to 59 ms), measured with everything on one PC.
 - One small machine running k6, the API, MongoDB and Memurai together; no number here says what a server would do.
 - 1,500 users. Not the 200,000-in-60-s rush (stage 8).
 - Synthetic users with tokens signed by k6: no register or login, no browser, no payments.

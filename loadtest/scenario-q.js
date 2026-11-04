@@ -46,8 +46,8 @@ export const options = {
   summaryTrendStats: ['min', 'med', 'p(95)', 'p(99)', 'max'],
 };
 
-// 403 (not admitted yet) and 409 (sold out) are expected answers.
-http.setResponseCallback(http.expectedStatuses(200, 201, 403, 409));
+// 403 (not admitted yet), 409 (sold out) and 429 (claim limit, retried) are expected answers.
+http.setResponseCallback(http.expectedStatuses(200, 201, 403, 409, 429));
 
 const outcome = {
   booked: new Counter('outcome_booked_201'),
@@ -58,6 +58,7 @@ const outcome = {
   other: new Counter('outcome_other'),
 };
 const waitMs = new Trend('queue_wait_ms', true);
+const claimRetries = new Counter('claim_busy_retries');
 
 const header = encoding.b64encode(JSON.stringify({ alg: 'HS256', typ: 'JWT' }), 'rawurl');
 
@@ -94,10 +95,19 @@ export default function () {
   }
   waitMs.add(Date.now() - joined);
 
-  res = http.post(`${BASE_URL}/api/bookings`, JSON.stringify({ journeyId: JOURNEY_ID, class: 'SL' }), {
-    headers: { ...headers, 'Idempotency-Key': `attempt-${n}` },
-    timeout: '30s',
-  });
+  const book = () =>
+    http.post(`${BASE_URL}/api/bookings`, JSON.stringify({ journeyId: JOURNEY_ID, class: 'SL' }), {
+      headers: { ...headers, 'Idempotency-Key': `attempt-${n}` },
+      timeout: '30s',
+    });
+  res = book();
+  // The claim limit (429 claim_busy): wait as told, plus jitter so the retries
+  // do not all land at the start of the same second. Same key, so it is one booking.
+  for (let tries = 0; res.status === 429 && res.json('error') === 'claim_busy' && tries < 60; tries++) {
+    claimRetries.add(1);
+    sleep(Number(res.headers['Retry-After'] || 1) + Math.random() * 0.5);
+    res = book();
+  }
   if (res.status === 201) outcome.booked.add(1);
   else if (res.status === 409) outcome.soldOut.add(1);
   else if (res.status === 403) outcome.notAdmitted.add(1);
@@ -123,6 +133,7 @@ export function handleSummary(data) {
     gave_up_waiting: metric(data, 'outcome_gave_up_waiting'),
     other: metric(data, 'outcome_other'),
     queue_wait_ms: metric(data, 'queue_wait_ms'),
+    claim_busy_retries: metric(data, 'claim_busy_retries'),
     http_reqs: metric(data, 'http_reqs'),
     http_req_failed: metric(data, 'http_req_failed'),
     http_req_duration_ms: metric(data, 'http_req_duration'),

@@ -133,6 +133,53 @@ describe('waiting queue (MICRO_DESIGN section 6)', () => {
   });
 });
 
+describe('claim limit in a rush (RESULTS-stage5.md)', () => {
+  let t: TestContext;
+  beforeAll(async () => {
+    t = await startTestApp('claim_limit', { redis: true, admitPerSecond: 3 });
+  });
+  afterAll(() => t.close());
+
+  // The limit counts per second of Redis's clock, so start just after a second
+  // begins: six requests then land in the same second.
+  async function startOfSecond() {
+    for (;;) {
+      const [, micros] = await t.redis.time();
+      if (Number(micros) < 200_000) return;
+      await new Promise((resolve) => setTimeout(resolve, (1_000_000 - Number(micros)) / 1000 + 5));
+    }
+  }
+
+  test('at most N admitted bookings reach the claim per second; the rest get 429 and get through on retry', async () => {
+    const j = await seedJourney(t.db, { coaches: 1, seatsPerCoach: 10, rush: true });
+    const users = newUsers(6);
+    for (const u of users) await asUser(t, u).post(`/api/journeys/${j.toHexString()}/queue`);
+    await admitOnce(t.queue, j.toHexString(), 6);
+
+    await startOfSecond();
+    const first = await Promise.all(users.map((u) => book(t, u, j, `key-${u.toHexString()}`)));
+    const through = first.filter((r) => r.status === 201);
+    const busy = first.filter((r) => r.status === 429);
+    expect(through).toHaveLength(3);
+    expect(busy).toHaveLength(3);
+    expect(busy.every((r) => r.body.error === 'claim_busy' && r.headers['retry-after'] === '1')).toBe(true);
+    // Turned away before the claim: only the three that went through wrote a booking.
+    expect(await t.c.bookings.countDocuments({ journeyId: j })).toBe(3);
+
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    const waiting = users.filter((_, i) => first[i]!.status === 429);
+    const retried = await Promise.all(waiting.map((u) => book(t, u, j, `key-${u.toHexString()}`)));
+    expect(retried.map((r) => r.status)).toEqual([201, 201, 201]);
+  });
+
+  test('a journey without a rush has no claim limit', async () => {
+    const j = await seedJourney(t.db, { coaches: 1, seatsPerCoach: 10 });
+    await startOfSecond();
+    const all = await Promise.all(newUsers(6).map((u) => book(t, u, j)));
+    expect(all.every((r) => r.status === 201)).toBe(true);
+  });
+});
+
 describe('queue with Redis down', () => {
   let t: TestContext;
   beforeAll(async () => {
