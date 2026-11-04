@@ -133,10 +133,10 @@ For the owner to confirm:
 
 Open problems:
 - A timed-out `createOrder` may still have made an order at Razorpay, so a retry can leave a second, unused order for the same booking (same receipt). No money moves unless it is paid, and the page offers only the stored one.
-- Name lookups on this PC sometimes return the dummy 192.0.2.1: always in Claude Code's command sandbox, and on 2026-11-04 also, on and off, in the owner's terminal and in WebFetch. The campus DNS server (172.20.0.77) answered correctly 6 times out of 6 when asked directly; cause not found. cloudflared works with `--edge 198.41.192.7:7844`.
+- Name lookups on this PC sometimes return the dummy 192.0.2.1. **Cause found (2026-11-04):** besides the campus DNS server (172.20.0.77, which answers correctly), the campus cable hands Windows an IPv6 DNS server, `fe80::d232:c3ff:fe31:503f`, that answers every name with 192.0.2.1 (TTL 0), checked by asking it directly for three names. Windows asks both, so any lookup can come back fake: this is what broke the tunnel, slowed Razorpay calls and stopped winget. It was first blamed on Claude Code's sandbox, wrongly. Fix on the owner's side (system setting): turn off IPv6 on the "Ethernet 2" adapter, or report the device to campus IT. Until then cloudflared works with `--edge 198.41.192.7:7844`.
 - From the campus network, Cloudflare's region2 tunnel servers are blocked (QUIC and HTTP/2); region1 works.
 - Razorpay Checkout's UPI test ID failed with "invalid UPI QR" (2026-11-04); the test card was not tried.
-- The owner's PowerShell blocks `npm.ps1` (execution policy); `npm.cmd run ...` works without changing it. Anything that calls Razorpay or Cloudflare must run in the owner's terminal, not Claude Code's sandbox.
+- The owner's PowerShell blocks `npm.ps1` (execution policy); `npm.cmd run ...` works without changing it.
 
 ### Stage 5 (in progress, 2026-11-04)
 
