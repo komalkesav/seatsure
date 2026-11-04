@@ -176,3 +176,21 @@ For the owner to confirm (MICRO_DESIGN sections 6 and 7, "As built"):
 Open problems:
 - With Redis down, the API logs a "redis error" line on each reconnect attempt and an "admission round failed" line each second.
 - k6 dropped 322 of 1,500 users in q1 for lack of ready virtual users; q2 pre-allocated 1,500 and dropped none.
+
+### Next: stage 6, frontend (not started)
+
+Stopped 2026-11-04 after stage 5. Nothing running; the local database is empty again.
+
+Plan put to the owner, waiting for the go-ahead:
+- `web/` with React, Vite and TypeScript (on the decisions list), plain CSS, no UI library; Vite passes `/api` to the API in development.
+- Screens: register and login; train list and seat map (coaches sorted by number, see stage 3 open problems); queue screen (place, check-in every 3 to 5 s with jitter, wait and retry on 429 `claim_busy`); hold countdown; Razorpay Checkout and confirmation; my bookings with cancel.
+- Component tests for the seat map and the countdown. End-to-end browser test skipped unless the owner asks (big download).
+- Done when the owner books from the browser in test mode, payment included (stage 4 skipped it). Pay with Razorpay's test card, not the UPI test ID.
+
+Open questions for the owner:
+- Test runner for the web code: Vitest (fits Vite, not on the decisions list) or Jest (on the list). Testing Library and jsdom are needed either way, and are not on the list.
+
+Before starting:
+- Turn off IPv6 on "Ethernet 2" in an admin terminal (`Disable-NetAdapterBinding -Name 'Ethernet 2' -ComponentID ms_tcpip6`), else npm installs and Razorpay calls fail at random (stage 4 open problems). On 2026-11-04 it was still on.
+- Start in a fresh session: CLAUDE.md asks for one stage per session, and this one ran stages 4 and 5.
+- To run things: `npm.cmd run db:local`, `npm.cmd run seed -- --rush` for a queue journey, Memurai runs as a Windows service.
