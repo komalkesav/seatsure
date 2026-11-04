@@ -184,7 +184,7 @@ Stopped 2026-11-04 after stage 5. Nothing running; the local database is empty a
 
 Stage 5b comes first (added by the owner to STAGES.md on 2026-11-04, "run it as its own short session"): `opensAt` with a shuffled pre-queue (Fisher-Yates with `crypto.randomInt`), a switch that is safe against joins during the shuffle, and an email OTP before joining, in demo mode (code in the server log) unless the owner approves an email provider. Its plan still needs the owner's go-ahead. Stage 7 also gained a waitlist cap per class (25% of seats, atomic conditional count).
 
-The owner said MICRO_DESIGN.md was updated for stage 5b and the waitlist cap too, but on 2026-11-04 the file on disk had no such change (git saw no difference); ask the owner before designing from it.
+MICRO_DESIGN.md has the owner's design for both: section 6, "Timed opening (stage 5b)", and section 8, "Waitlist cap (stage 7)" (committed 2026-11-04, after a first save failed).
 
 Stage 6 plan put to the owner, waiting for the go-ahead:
 - `web/` with React, Vite and TypeScript (on the decisions list), plain CSS, no UI library; Vite passes `/api` to the API in development.
