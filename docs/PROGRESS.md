@@ -98,13 +98,22 @@ Open problems:
 
 ### Stage 4 (in progress, 2026-11-03)
 
-Where it stands (stopped 2026-11-04): steps 1 to 4 done; step 5 set up and checked up to the payment itself. Left: the owner adds the webhook in the Dashboard and turns on automatic capture, then one real payment, then `docs/notes/stage-4.md`. Keys are read only from `.env`, never pasted in chat.
+Where it stands (paused 2026-11-04, owner's call: "fix later"): steps 1 to 4 done; step 5 set up and checked up to the payment itself, twice. Left: one real payment confirmed end to end (the stage's "done when"), then `docs/notes/stage-4.md`. Keys are read only from `.env`, never pasted in chat.
+
+Second attempt (2026-11-04, about 07:15 to 07:55 UTC):
+- The tunnel would not connect at first: cloudflared looked up Cloudflare's tunnel server and got the dummy 192.0.2.1, in the owner's own terminal this time, on and off (WebFetch got it too). The campus DNS server (172.20.0.77) gave real answers 6 times out of 6 when asked directly, so the dummy answer comes from somewhere on this PC; cause not found. Fixed by naming the server: `--edge 198.41.192.7:7844` (Chennai, `maa01`). An unsigned POST through the tunnel then got 400 `bad_signature`.
+- The owner signed up, booked and pressed Pay; real test orders were created. Checkout's UPI test ID failed with "invalid UPI QR"; the card was not tried before the owner paused.
+- A `createOrder` call to Razorpay took over 10 s: the client's timeout fired and the API answered **500** ("unhandled error", a `TimeoutError`). Presses during the wait got 409 `in_progress` and the next press after it got a new order (200), so the retry rules held.
+
+Open problems from this attempt (not fixed):
+- A Razorpay timeout or network error should answer 502 or 503 (`payment_provider_unavailable`), not 500: wrap `fetch` errors in `GatewayError` in `razorpay.ts` and map gateway errors in the pay route. Test first.
+- A timed-out `createOrder` may still have made an order at Razorpay, so a retry can leave a second order for the same booking (same receipt). Only the stored one can be paid through our page, and unpaid orders lapse, so no money risk seen; worth knowing for the notes.
 
 To resume step 5 (everything was stopped; the local database is empty again):
 1. In the owner's Terminal panel (outside Claude's sandbox; `npm.cmd`, not `npm`): `npm.cmd run db:local`, then `npm.cmd run seed`, then `npm.cmd run api` and `npm.cmd run pay-test`.
-2. `cloudflared tunnel --no-autoupdate --url http://127.0.0.1:4002` (full path `C:\Users\komal\AppData\Local\Microsoft\WinGet\Links\cloudflared.exe`). A quick tunnel gets a **new URL every start**, so the webhook URL in the Dashboard must be set to `https://<new>.trycloudflare.com/api/payments/webhook` each time. Last session's URL is dead.
-3. Dashboard (test mode): webhook with that URL, the secret from `RAZORPAY_WEBHOOK_SECRET` in `.env`, events `payment.captured` and `order.paid`; automatic capture on.
-4. http://127.0.0.1:4001: sign up, book, pay with a Razorpay test method. Then check booking, seat and `webhookEvents` in the database, and the API log for the webhook request.
+2. `cloudflared tunnel --no-autoupdate --edge 198.41.192.7:7844 --url http://127.0.0.1:4002` (full path `C:\Users\komal\AppData\Local\Microsoft\WinGet\Links\cloudflared.exe`; `--edge` because of the dummy-address problem above). A quick tunnel gets a **new URL every start**, so the webhook URL in the Dashboard must be set to `https://<new>.trycloudflare.com/api/payments/webhook` each time. Earlier URLs are dead. Check it from the built-in browser (a GET gives the forwarder's empty 404, an unsigned POST gives 400 `bad_signature`).
+3. Dashboard, test mode (path from Razorpay's docs, read 2026-11-04): Accounts & Settings, then Webhooks under "Website and app settings", then "+ Add New Webhook" (or select it and Edit). URL as above, the secret from `RAZORPAY_WEBHOOK_SECRET` in `.env`, events `payment.captured` and `order.paid`. Razorpay's docs give OTP 754081 for webhook changes in test mode. Automatic capture is Razorpay's default (docs), so only check it was not set to manual.
+4. http://127.0.0.1:4001: sign up, book, pay with a **test card**, not UPI: Visa `4100 2800 0000 1007` (from Razorpay's test-card docs), any future expiry, any CVV, then Success on the mock bank page. Then check booking, seat and `webhookEvents` in the database, and the API log for the webhook request.
 
 Seen in the setup run: the sweeper released both run-out test holds on its own. cloudflared's precheck found Cloudflare's region2 blocked from the campus network (QUIC and HTTP/2) and region1 open; the tunnel connected through region1, and an unsigned POST through it reached the webhook (400 `bad_signature`). If it fails to connect next time, try `--protocol http2`.
 
