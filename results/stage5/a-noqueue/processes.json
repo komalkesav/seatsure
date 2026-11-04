@@ -1,0 +1,16 @@
+﻿{
+    "label":  "a-noqueue",
+    "attempts":  1500,
+    "durationS":  10,
+    "holdSeconds":  600,
+    "journeyId":  "6aeaf6d7d6f29da43e59e483",
+    "workers":  1,
+    "wallSeconds":  13.1,
+    "apiCpuSeconds":  5.6,
+    "apiCpuSecondsPerProcess":  [
+                                    5.6
+                                ],
+    "apiPeakWorkingSetMB":  136,
+    "mongodCpuSeconds":  4.3,
+    "mongodPeakWorkingSetMB":  177
+}

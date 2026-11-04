@@ -10,7 +10,7 @@ Update this at the end of every stage. A feature goes under "verified" only when
 | 2 | Atomic claim and expiring holds (Redis stand-in) | Done and verified (harness/RESULTS-stage2.md) |
 | 3 | Core on MongoDB | Done and accepted by the owner (2026-11-03). The 200,000-in-60-s rush moved to stage 8 (RESULTS-stage3.md) |
 | 4 | Razorpay payment | Closed by the owner (2026-11-04) without the real test-mode payment; tests pass, real test orders created |
-| 5 | Queue, rate limits, bot blocking | In progress: built, waiting for Redis on this PC to run its tests and the load run |
+| 5 | Queue, rate limits, bot blocking | Built, tested and run; claims under the cap on average, not in every second (owner to decide on the fix) |
 | 6 | Frontend | Not started |
 | 7 | Live updates and waitlist | Not started |
 | 8 | Full-stack load test and report | Not started |
@@ -138,23 +138,27 @@ Open problems:
 - Razorpay Checkout's UPI test ID failed with "invalid UPI QR" (2026-11-04); the test card was not tried.
 - The owner's PowerShell blocks `npm.ps1` (execution policy); `npm.cmd run ...` works without changing it.
 
-### Stage 5 (in progress, 2026-11-04)
+### Stage 5 (2026-11-04)
 
-Where it stands: code, tests and the load scenario are written; nothing that needs Redis has run, because this PC has no Redis yet (no Docker, WSL without a distro). The owner's choice was Memurai; installing it was refused for Claude (installing outside software), so the owner runs it:
-`winget install --id Memurai.MemuraiDeveloper --exact --source winget` (one admin prompt; Memurai's license is the owner's to accept).
+Where it stands: built, tested against Redis (Memurai) and run. One "done when" line is met only on average: claims per second stayed under the configured rate over each queue run, but not in every second (RESULTS-stage5.md). A fix is proposed below for the owner to decide.
 
-Done and verified:
-- Without Redis, the 39 earlier tests still pass, and a rush booking gets 503 `queue_unavailable` while a journey without a rush still books (`api/test/queue.test.ts`, "queue with Redis down"): 40 of 52 tests pass, one run. Typecheck and lint clean. k6 parses `loadtest/scenario-q.js`.
+Environment: Memurai Developer 4.1.2 (reports Redis 7.2.5), installed by the owner with winget. The install first failed because lookups on this PC sometimes return a dummy address (stage 4 open problems: a campus IPv6 DNS server). IPv6 on "Ethernet 2" was still on after the owner's change (`Get-NetAdapterBinding` said Enabled: True), so that problem remains.
 
-Done, not verified (tests written, not yet run against Redis):
-- Waiting queue (`api/src/queue.ts`, `api/src/routes/queue.ts`): join, status with heartbeat, admission worker (one Lua round a second), admission check on rush bookings (403 with the queue status), sold-out shortcut. Tests in `api/test/queue.test.ts`: order kept, joins at the same moment get different places, one entry per user, at most N per round, the worker lets in no more than N a second, dead users skipped without using a place, rush booking needs an admission, no queue without a rush, sold-out shortcut and its clearing on cancel.
-- Token-bucket rate limits (`api/src/ratelimit.ts`) on the routes in MICRO_DESIGN section 7. Tests in `api/test/ratelimit.test.ts`: 429 with `Retry-After`, a made-up `X-Forwarded-For` gets no fresh allowance, booking limited per user.
-- `scripts/verify.ts` now reports `claimsPerSecond` (bookings per second of `createdAt`). Not run yet.
+Done and verified (52 tests, 3 runs in a row against Memurai; typecheck and lint clean):
+- Waiting queue (`api/src/queue.ts`, `api/src/routes/queue.ts`), tests in `api/test/queue.test.ts`: order kept; joins at the same moment get different places; one entry per user (10 joins at once); at most N per round; the worker lets in no more than N a second (5 a second for 3.5 s); users whose heartbeat ran out are skipped without using a place; a rush booking needs an admission (403 with the queue status, no booking written); no queue without a rush; sold-out shortcut, cleared by a cancel; with Redis unreachable a rush booking gets 503 and a journey without a rush still books.
+- Token-bucket rate limits (`api/src/ratelimit.ts`), tests in `api/test/ratelimit.test.ts`: 429 with `Retry-After`; a made-up `X-Forwarded-For` gets no fresh allowance when no proxy is trusted; booking limited per user while another user still books.
+- Runs (RESULTS-stage5.md, `results/stage5/`): 1,500 users at 150 a second for 1,000 seats. Without the queue, claims reached MongoDB at 150 a second. With the queue at 50 a second, claims averaged 43.7 and 47.7 a second (runs q2, q1). All invariants held in all three runs; 495 of 500 "sold out" answers came from the Redis flag.
+- `scripts/verify.ts` reports `claimsPerSecond`; `loadtest/run-scenario-a.ps1` takes `-Stage` for its results folder.
+
+Done, not verified:
+- Cluster mode with the admission worker in the primary: not run.
+- The sold-out flag after the sweeper frees a hold (it runs out within 3 s): not tested.
 
 Not done:
-- The 12 Redis tests (run `npm test` once Memurai runs).
-- The run (STAGES "done when"): `powershell -File loadtest/run-scenario-q.ps1 -Label q1` with the local replica set and Redis running, more than once; compare `claimsPerSecond.max` with `ADMIT_PER_SECOND` (50 in the run script) and with stage 3's runs; write `RESULTS-stage5.md` with its limits.
-- `docs/notes/stage-5.md`, including what bot blocking does not stop.
+- **Claims stay under the configured rate in every second.** The busiest second had 120 (q2) and 123 (q1) claims against 50: users learn they were admitted only at their next check-in, 3 to 5 s later. Proposed fix, for the owner to decide: a per-journey token bucket right before the claim for rush bookings (refill N a second, small burst), answering 429 with `Retry-After: 1` when full, and the page retrying. Test first, then rerun q.
+- Memurai's CPU during the runs: the run script could not read it.
+
+Evidence files: `RESULTS-stage5.md`, `results/stage5/q1`, `q2`, `a-noqueue`, `api/test/queue.test.ts`, `api/test/ratelimit.test.ts`, `docs/notes/stage-5.md`.
 
 Decisions changed (with the owner's OK):
 - Redis on this PC: Memurai Developer (Windows), chosen by Claude after the owner answered "id" (read as "I don't know") and said "build". Production (stage 9) still uses Redis from docker-compose.
@@ -164,7 +168,8 @@ For the owner to confirm (MICRO_DESIGN sections 6 and 7, "As built"):
 - New routes `POST` and `GET /api/journeys/:id/queue`; N per rush journey; admission not used up by booking; 5-s in-memory rush flag.
 - The rate-limit table and which rules let requests through when Redis fails.
 - `RATE_LIMITS` and `TRUST_PROXY` settings; scenario A now runs with `RATE_LIMITS=off`.
-- ADMIT_PER_SECOND default 250, from stage 3's run a4 (one process clean at 250 a second on this laptop).
+- ADMIT_PER_SECOND default 250, from stage 3's run a4 (one process clean at 250 a second on this laptop); the runs used 50.
 
 Open problems:
 - With Redis down, the API logs a "redis error" line on each reconnect attempt and an "admission round failed" line each second.
+- k6 dropped 322 of 1,500 users in q1 for lack of ready virtual users; q2 pre-allocated 1,500 and dropped none.

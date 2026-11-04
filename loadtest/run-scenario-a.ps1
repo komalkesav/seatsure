@@ -12,7 +12,9 @@ param(
   [int]$PreVus = 300,
   [int]$MaxVus = 2000,
   # API HTTP processes (API_WORKERS); above 1 the API runs as a primary plus workers.
-  [int]$Workers = 1
+  [int]$Workers = 1,
+  # Which results folder: stage 5 reruns scenario A next to scenario Q.
+  [string]$Stage = 'stage3'
 )
 
 # The API process and every node process below it (its cluster workers).
@@ -27,7 +29,7 @@ function Get-ApiTree([int]$rootId) {
 }
 
 $root = Split-Path -Parent $PSScriptRoot
-$out = Join-Path $root "results\stage3\$Label"
+$out = Join-Path $root "results\$Stage\$Label"
 New-Item -ItemType Directory -Force $out | Out-Null
 $tsx = Join-Path $root 'node_modules\.bin\tsx.cmd'
 $k6 = (Get-Command k6 -ErrorAction SilentlyContinue).Source
