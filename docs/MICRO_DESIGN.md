@@ -97,6 +97,7 @@ Purpose: let users in at a rate the database can take, in the order they arrived
   - So a claim limit sits just before the claim for rush journeys (owner's OK, 2026-11-04): a counter per second of Redis's clock lets N bookings through each second; the rest get 429 `claim_busy` with `Retry-After: 1` and retry with the same idempotency key. It comes after the sold-out check, so sold-out answers never use a slot. With it, claims stayed at 50 a second in the runs (at most 52 counted by the API's clock).
   - The rush flag is read from MongoDB at most every 5 s per journey and kept in memory, so a request that will be turned away costs no database read.
   - Without Redis, rush routes answer 503 `queue_unavailable`; bookings for journeys without a rush still work.
+- Timed opening (stage 5b, planned, not built; see STAGES.md): before `opensAt`, joins go into a pre-queue set. At `opensAt` one script shuffles it once (Fisher-Yates, `crypto.randomInt`) and writes the places into the normal queue in that order, starting the arrival counter after the shuffled block so later arrivals land behind. A join during the switch must land on exactly one side. An email OTP is required before joining; demo mode prints the code and proves nothing.
 
 ## 7. Rate limiting and bot blocking
 
@@ -130,6 +131,7 @@ Purpose: let users in at a rate the database can take, in the order they arrived
   3. If there is none: set the seat `free`.
 - Cancelling a confirmed booking: cancel the booking, start a Razorpay refund, then promote.
 - To test: cancel a seat while many fresh claims are running; the freed seat must go to the waitlist, not to a fresh claim.
+- Waitlist cap (stage 7, planned): at most 25% of a class's seats can be waiting. Keep a `waitlistCount` per journey and class and join with a conditional update (`waitlistCount` below the cap, then increase it), then insert the entry; decrease it when an entry leaves. A plain count-then-insert can overshoot when requests race. The cap only refuses new joins; it never blocks bookings, promotion or the queue.
 
 ## 9. Live updates (Socket.io)
 
