@@ -43,6 +43,8 @@ $env:HOLD_SECONDS = "$HoldSeconds"
 $env:LOG_LEVEL = 'warn'
 $env:PORT = '4000'
 $env:API_WORKERS = "$Workers"
+# Scenario A measures the claim alone, and k6 sends everything from one address.
+$env:RATE_LIMITS = 'off'
 
 Push-Location $root
 try {

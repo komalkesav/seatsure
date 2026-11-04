@@ -7,12 +7,13 @@ export interface SeedOptions {
   classCode?: string;
   className?: string;
   pricePaise?: number;
+  rush?: boolean; // bookings only through the waiting queue
 }
 
 // One journey with coaches S1..Sn. The default is 10 coaches of 100 seats:
 // the 1,000 seats of the load tests (real sleeper coaches have 72 berths).
 export async function seedJourney(db: Db, opts: SeedOptions = {}): Promise<ObjectId> {
-  const { coaches = 10, seatsPerCoach = 100, classCode = 'SL', className = 'Sleeper', pricePaise = 75_500 } = opts;
+  const { coaches = 10, seatsPerCoach = 100, classCode = 'SL', className = 'Sleeper', pricePaise = 75_500, rush = false } = opts;
   const { journeys, seats } = collections(db);
 
   const journeyId = new ObjectId();
@@ -24,7 +25,7 @@ export async function seedJourney(db: Db, opts: SeedOptions = {}): Promise<Objec
     to: 'KSR Bengaluru',
     departure: new Date(Date.now() + 7 * 24 * 3600 * 1000),
     classes: [{ code: classCode, name: className, pricePaise }],
-    rush: false,
+    rush,
     seq: 0,
   });
 

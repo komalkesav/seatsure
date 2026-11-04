@@ -87,6 +87,15 @@ Purpose: let users in at a rate the database can take, in the order they arrived
 - `POST /bookings` for a journey with `rush` on requires a valid admission key; otherwise 403 with the user's queue status.
 - Position updates: the client polls every 3 to 5 seconds with random jitter. Later this can move to Socket.io.
 - Fairness limit: the queue is first come, first served per account. It does not stop one person with many accounts.
+- As built (stage 5, for the owner to confirm):
+  - Join, status and admit are each one Lua script (`api/src/queue.ts`). Join is idempotent: joining again returns your place. Status with heartbeat is the page's check; the booking route looks without refreshing the heartbeat.
+  - Routes: `POST /api/journeys/:id/queue` (join) and `GET /api/journeys/:id/queue` (status), both need login. A journey without `rush` answers 409 `no_queue`.
+  - N is per rush journey: two rush journeys at once let in N each.
+  - One admission round a second; the next is scheduled when the last ends, so rounds never overlap or come faster. It runs once: in the single process, or in the cluster primary next to the sweeper.
+  - Booking does not use up the admission: within its 120 s a user can retry after a timeout; one live booking per user (section 2) still holds.
+  - Claims per second stay at or under N on average, not in every second: users let in by different rounds can send their bookings in the same second.
+  - The rush flag is read from MongoDB at most every 5 s per journey and kept in memory, so a request that will be turned away costs no database read.
+  - Without Redis, rush routes answer 503 `queue_unavailable`; bookings for journeys without a rush still work.
 
 ## 7. Rate limiting and bot blocking
 
@@ -96,6 +105,20 @@ Purpose: let users in at a rate the database can take, in the order they arrived
 - Behind Nginx, read the client IP from a trusted forwarded header only. Trusting it blindly lets anyone fake an IP.
 - Optional, only if the owner asks: a small proof-of-work on queue join (the client must find a hash with a set number of leading zeros, the server checks it cheaply). It slows scripts that mass-join.
 - Be honest in all docs: this stops floods and naive scripts. It does not stop a determined operator with many IPs and accounts.
+- As built (stage 5, for the owner to confirm; `api/src/ratelimit.ts`). The numbers are policy choices, not measurements:
+
+  | Rule | Per | Burst | Refill | When Redis fails |
+  |---|---|---|---|---|
+  | every request (except the Razorpay webhook) | address | 60 | 30/s | let through |
+  | register and login | address | 10 | 10/min | let through |
+  | queue join | user | 5 | 5/min | 503 |
+  | queue status | user | 5 | 1/s | 503 |
+  | booking | user | 5 | 1/s | let through (the admission check still guards a rush) |
+
+  - The time inside the script comes from Redis, so API processes with drifting clocks agree.
+  - `TRUST_PROXY` (empty by default) decides whether `X-Forwarded-For` counts; behind Nginx on the same host it is `loopback`. A test checks that a made-up header gets no fresh allowance when no proxy is trusted.
+  - `RATE_LIMITS=off` exists only for scenario A, which measures the claim alone from one address.
+- Sold-out shortcut (PERFORMANCE rule 1): a "sold out" answer sets `soldout:{journey}:{class}` for 3 s, and requests in that time get 409 without touching MongoDB. A cancel clears it; a hold freed by the sweeper does not, so then the flag runs out within 3 s. Without Redis the check is skipped.
 
 ## 8. Waitlist
 

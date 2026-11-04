@@ -21,6 +21,19 @@ const Env = z.object({
   RAZORPAY_KEY_ID: optional,
   RAZORPAY_KEY_SECRET: optional,
   RAZORPAY_WEBHOOK_SECRET: optional,
+  REDIS_URL: z.string().min(1).default('redis://127.0.0.1:6379'),
+  // Every key starts with this, so several apps (or test files) can share one Redis.
+  REDIS_PREFIX: z.string().default('seatsure:'),
+  // Users let in from each rush queue per second (MICRO_DESIGN section 6). 250
+  // because one API process answered 250 booking attempts a second cleanly on
+  // the owner's laptop (RESULTS-stage3.md, run a4); it is not a measured limit
+  // of any other machine.
+  ADMIT_PER_SECOND: z.coerce.number().int().positive().default(250),
+  // "off" only for load tests that measure the claim alone (scenario A).
+  RATE_LIMITS: z.enum(['on', 'off']).default('on'),
+  // Express "trust proxy": empty trusts nobody, so X-Forwarded-For is ignored.
+  // Behind Nginx on the same host: "loopback".
+  TRUST_PROXY: z.string().default(''),
 });
 
 export type Config = z.infer<typeof Env>;

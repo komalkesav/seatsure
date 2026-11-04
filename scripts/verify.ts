@@ -115,6 +115,22 @@ async function main(): Promise<void> {
         ]),
       );
 
+    // Every request that reaches the claim writes its booking first (MICRO_DESIGN
+    // section 2), so bookings per second of createdAt is the rate the claim saw,
+    // whatever the load generator sent. Stage 5 compares it with ADMIT_PER_SECOND.
+    const perSecond = await bookings
+      .aggregate<{ _id: Date; n: number }>([
+        { $match: { journeyId } },
+        { $group: { _id: { $dateTrunc: { date: '$createdAt', unit: 'second' } }, n: { $sum: 1 } } },
+        { $sort: { _id: 1 } },
+      ])
+      .toArray();
+    const claimsPerSecond = {
+      max: Math.max(0, ...perSecond.map((r) => r.n)),
+      secondsWithClaims: perSecond.length,
+      series: perSecond.map((r) => r.n),
+    };
+
     const report = {
       journeyId: journeyId.toHexString(),
       totalSeats,
@@ -122,6 +138,7 @@ async function main(): Promise<void> {
       liveBookings,
       bookings: bookingCounts,
       checks,
+      claimsPerSecond,
       indexUse: { seats: await indexUse('seats'), bookings: await indexUse('bookings') },
     };
     if (json) console.log(JSON.stringify(report, null, 2));
@@ -130,6 +147,7 @@ async function main(): Promise<void> {
       console.log('seats by status:   ', seatCounts);
       console.log('bookings by status:', bookingCounts);
       console.log(`live bookings: ${liveBookings}`);
+      console.log(`claims per second: max ${claimsPerSecond.max} over ${claimsPerSecond.secondsWithClaims} s`);
       console.table(checks.map((c) => ({ invariant: c.invariant, check: c.what, found: c.found, result: c.ok ? 'pass' : 'FAIL' })));
     }
     if (!checks.every((c) => c.ok)) process.exitCode = 1;

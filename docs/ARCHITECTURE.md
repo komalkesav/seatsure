@@ -32,6 +32,17 @@
 - `waitlist`: journeyId, class, userId, joinedAt, `status` (`waiting`, `promoting`, `done`, `left`). Unique on (journeyId, class, userId).
 - `webhookEvents`: eventId (unique), type, receivedAt. Used to ignore repeated deliveries.
 
+## Keys in Redis
+
+All start with `REDIS_PREFIX` (`seatsure:` by default). Redis never decides who owns a seat.
+
+- `queues`: set of journeys whose queue is not empty (what the admission worker visits).
+- `queue:{journey}`: sorted set, user id by arrival number; `queue:{journey}:seq` hands out the numbers.
+- `queue:{journey}:alive:{user}`: heartbeat, 30 s.
+- `admit:{journey}:{user}`: admission, 120 s.
+- `rl:{rule}:{address or user}`: token bucket (tokens, last refill).
+- `soldout:{journey}:{class}`: sold-out shortcut, 3 s.
+
 ## Seat states
 
 ```

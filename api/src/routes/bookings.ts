@@ -1,5 +1,6 @@
-import { Router } from 'express';
+import { Router, type Response } from 'express';
 import type { Db } from 'mongodb';
+import type { Logger } from 'pino';
 import { z } from 'zod';
 import { currentUser } from '../auth';
 import { bookingView, cancelBooking, createBooking } from '../booking';
@@ -9,6 +10,8 @@ import { HttpError, ObjectIdString, parseId } from '../http';
 import { confirmPayment, startPayment } from '../payment';
 import type { PaymentGateway } from '../payments/gateway';
 import { checkoutSignatureOk } from '../payments/signatures';
+import { clearSoldOut, isSoldOut, markSoldOut, orUnavailable, queueStatus, type QueueDeps } from '../queue';
+import { rateLimit, type Limits } from '../ratelimit';
 
 const CreateBody = z.object({ journeyId: ObjectIdString, class: z.string().min(1).max(8) });
 const IdempotencyKey = z.string().min(8).max(100);
@@ -19,10 +22,20 @@ const CheckoutResult = z.object({
   razorpay_signature: z.string().min(1).max(128),
 });
 
+export interface BookingDeps {
+  db: Db;
+  config: Config;
+  gateway: PaymentGateway | undefined;
+  queue: QueueDeps;
+  limits: Limits;
+  logger: Logger;
+}
+
 // Mounted behind requireAuth.
-export function bookingRoutes(db: Db, config: Config, gateway: PaymentGateway | undefined): Router {
+export function bookingRoutes({ db, config, gateway, queue, limits, logger }: BookingDeps): Router {
   const { bookings, seats } = collections(db);
   const router = Router();
+  const byUser = (_req: unknown, res: Response) => currentUser(res).toHexString();
 
   const payments = () => {
     if (!gateway || !config.RAZORPAY_KEY_SECRET) throw new HttpError(503, 'payments_not_configured');
@@ -37,13 +50,29 @@ export function bookingRoutes(db: Db, config: Config, gateway: PaymentGateway | 
     });
   });
 
-  router.post('/', async (req, res) => {
+  router.post('/', rateLimit(limits, 'booking', byUser, 'open'), async (req, res) => {
     const userId = currentUser(res);
     const body = CreateBody.parse(req.body);
     // Required, so a client that retries after a timeout never makes a second booking.
     const key = IdempotencyKey.safeParse(req.get('idempotency-key'));
     if (!key.success) throw new HttpError(400, 'idempotency_key_required');
     res.locals.journeyId = body.journeyId;
+    const journeyId = body.journeyId.toHexString();
+
+    // Turned away from Redis before MongoDB is touched (PERFORMANCE rule 1):
+    // in a rush only admitted users get through, and right after a sold-out
+    // answer the next ones get the same answer without a claim.
+    if (await queue.isRush(body.journeyId)) {
+      const status = await orUnavailable(queueStatus(queue, journeyId, userId.toHexString(), false), logger);
+      if (status.state !== 'admitted') {
+        res.status(403).json({ error: 'not_admitted', queue: status });
+        return;
+      }
+    }
+    if (await isSoldOut(queue, journeyId, body.class)) {
+      res.status(409).json({ error: 'sold_out' });
+      return;
+    }
 
     const out = await createBooking(db, {
       userId,
@@ -66,6 +95,10 @@ export function bookingRoutes(db: Db, config: Config, gateway: PaymentGateway | 
       case 'key_reused':
         res.status(422).json({ error: 'idempotency_key_reused' });
         return;
+      case 'sold_out':
+        await markSoldOut(queue, journeyId, body.class);
+        res.status(409).json({ error: 'sold_out' });
+        return;
       default:
         res.status(409).json({ error: out.kind });
     }
@@ -78,6 +111,8 @@ export function bookingRoutes(db: Db, config: Config, gateway: PaymentGateway | 
       res.status(409).json({ error: 'not_cancellable', booking: bookingView(out.booking, null) });
       return;
     }
+    // A seat is back on sale, so "sold out" is no longer true.
+    await clearSoldOut(queue, out.booking.journeyId.toHexString(), out.booking.class);
     res.json({ booking: bookingView(out.booking, null) });
   });
 

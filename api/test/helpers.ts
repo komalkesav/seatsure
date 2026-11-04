@@ -2,13 +2,16 @@ import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import type { Server } from 'node:http';
 import * as os from 'node:os';
+import type { Redis } from 'ioredis';
 import { MongoClient, ObjectId, type Db } from 'mongodb';
-import pino from 'pino';
+import pino, { type Logger } from 'pino';
 import request from 'supertest';
 import { createApp } from '../src/app';
 import { signToken } from '../src/auth';
 import type { Config } from '../src/config';
 import { collections, ensureIndexes } from '../src/db';
+import { queueDeps, type QueueDeps } from '../src/queue';
+import { createRedis, redisKeys, type RedisKeys } from '../src/redis';
 import { FakeGateway } from './fake-gateway';
 
 export interface TestContext {
@@ -16,13 +19,27 @@ export interface TestContext {
   config: Config;
   server: Server;
   gateway: FakeGateway;
+  redis: Redis;
+  keys: RedisKeys;
+  queue: QueueDeps;
+  logger: Logger;
   c: ReturnType<typeof collections>;
   close(): Promise<void>;
 }
 
-export async function startTestApp(name: string): Promise<TestContext> {
+export interface TestAppOptions {
+  // Connect to Redis first and fail if it is not there (queue and rate limit tests).
+  // Other tests run without Redis: with rate limits off and no rush journey,
+  // the only Redis use left is the sold-out shortcut, which is skipped when Redis fails.
+  redis?: boolean;
+  redisUrl?: string;
+  rateLimits?: 'on' | 'off';
+}
+
+export async function startTestApp(name: string, opts: TestAppOptions = {}): Promise<TestContext> {
   const url = process.env.TEST_MONGO_URL;
   if (!url) throw new Error('TEST_MONGO_URL is not set; run the tests through jest');
+  const redisUrl = opts.redisUrl ?? process.env.TEST_REDIS_URL ?? 'redis://127.0.0.1:6379';
   // The driver loads Node's os module with a dynamic import(), which Jest's
   // sandbox refuses; without it the handshake is empty and the server rejects
   // it. Handing the module over directly avoids the import.
@@ -44,9 +61,28 @@ export async function startTestApp(name: string): Promise<TestContext> {
     RAZORPAY_KEY_ID: 'rzp_test_fake',
     RAZORPAY_KEY_SECRET: 'test-key-secret',
     RAZORPAY_WEBHOOK_SECRET: 'test-webhook-secret',
+    REDIS_URL: redisUrl,
+    // Each app has its own keys, so test files running side by side never share a queue or a bucket.
+    REDIS_PREFIX: `test:${name}:${Date.now()}:`,
+    ADMIT_PER_SECOND: 250,
+    RATE_LIMITS: opts.rateLimits ?? 'off',
+    TRUST_PROXY: '',
   };
+  const logger = pino({ level: 'silent' });
+  const redis = createRedis(config.REDIS_URL);
+  redis.on('error', () => {}); // expected in the Redis-down tests; failures surface as answers
+  if (opts.redis) {
+    try {
+      await redis.connect();
+    } catch {
+      redis.disconnect();
+      throw new Error(`Redis is not reachable at ${redisUrl}. Start Redis (Memurai on Windows) and run the tests again.`);
+    }
+  }
+  const keys = redisKeys(config.REDIS_PREFIX);
+  const queue = queueDeps(db, redis, keys);
   const gateway = new FakeGateway();
-  const server = createApp({ db, config, logger: pino({ level: 'silent' }), gateway }).listen(0, '127.0.0.1');
+  const server = createApp({ db, config, logger, gateway, redis, keys, queue }).listen(0, '127.0.0.1');
   await once(server, 'listening');
 
   return {
@@ -54,11 +90,20 @@ export async function startTestApp(name: string): Promise<TestContext> {
     config,
     server,
     gateway,
+    redis,
+    keys,
+    queue,
+    logger,
     c: collections(db),
     async close() {
       await new Promise((resolve) => server.close(resolve));
       await db.dropDatabase();
       await client.close();
+      if (redis.status === 'ready') {
+        const stale = await redis.keys(`${config.REDIS_PREFIX}*`);
+        if (stale.length > 0) await redis.del(...stale);
+      }
+      redis.disconnect();
     },
   };
 }

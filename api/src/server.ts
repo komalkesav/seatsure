@@ -1,15 +1,19 @@
 import cluster from 'node:cluster';
+import type { Redis } from 'ioredis';
 import { MongoClient, type Db } from 'mongodb';
 import pino, { type Logger } from 'pino';
 import { createApp } from './app';
 import { loadConfig, type Config } from './config';
 import { ensureIndexes } from './db';
 import { razorpayGateway } from './payments/razorpay';
+import { queueDeps, startAdmissions, type QueueDeps } from './queue';
+import { createRedis, redisKeys } from './redis';
 import { startSweeper } from './sweeper';
 
-// With API_WORKERS = 1, this one process serves HTTP and runs the sweeper.
-// With more, the primary runs the sweeper and restarts workers, and the workers
-// serve HTTP: several cores answer requests, and exactly one sweeper runs.
+// With API_WORKERS = 1, this one process serves HTTP and runs the sweeper and
+// the admission worker. With more, the primary runs those two and restarts
+// workers, and the workers serve HTTP: several cores answer requests, and
+// exactly one sweeper and one admission worker run.
 async function main(): Promise<void> {
   const config = loadConfig();
   const logger = pino({ level: config.LOG_LEVEL });
@@ -18,21 +22,36 @@ async function main(): Promise<void> {
   else await runWorker(config, logger.child({ worker: cluster.worker?.id }));
 }
 
-async function connect(config: Config) {
+async function connect(config: Config, logger: Logger) {
   const client = await MongoClient.connect(config.MONGO_URL);
-  return { client, db: client.db(config.MONGO_DB) };
+  const db = client.db(config.MONGO_DB);
+  const redis = createRedis(config.REDIS_URL);
+  redis.on('error', (err: Error) => logger.warn({ err: err.message }, 'redis error'));
+  // Start without Redis rather than not at all: bookings outside a rush stay
+  // correct without it, and ioredis keeps trying to connect.
+  await redis.connect().catch(() => logger.warn({ url: config.REDIS_URL }, 'Redis not reachable: rush routes answer 503 until it is'));
+  const queue = queueDeps(db, redis, redisKeys(config.REDIS_PREFIX));
+  return { client, db, redis, queue };
 }
 
-function sweep(db: Db, config: Config, logger: Logger) {
-  return startSweeper(db, { everyMs: config.SWEEP_EVERY_MS, orphanAfterSeconds: config.ORPHAN_AFTER_SECONDS }, logger);
+function background(db: Db, queue: QueueDeps, config: Config, logger: Logger): () => void {
+  const stopSweeper = startSweeper(db, { everyMs: config.SWEEP_EVERY_MS, orphanAfterSeconds: config.ORPHAN_AFTER_SECONDS }, logger);
+  const stopAdmissions = startAdmissions(queue, config.ADMIT_PER_SECOND, logger);
+  return () => {
+    stopSweeper();
+    stopAdmissions();
+  };
 }
 
-function listen(db: Db, config: Config, logger: Logger) {
+function listen(db: Db, redis: Redis, queue: QueueDeps, config: Config, logger: Logger) {
   const { RAZORPAY_KEY_ID: keyId, RAZORPAY_KEY_SECRET: keySecret } = config;
   const gateway = keyId && keySecret ? razorpayGateway(keyId, keySecret) : undefined;
   if (!gateway) logger.warn('Razorpay keys not set in .env: payment routes answer 503');
-  return createApp({ db, config, logger, gateway }).listen(config.PORT, () => {
-    logger.info({ port: config.PORT, db: config.MONGO_DB, holdSeconds: config.HOLD_SECONDS }, 'listening');
+  return createApp({ db, config, logger, gateway, redis, keys: queue.keys, queue }).listen(config.PORT, () => {
+    logger.info(
+      { port: config.PORT, db: config.MONGO_DB, holdSeconds: config.HOLD_SECONDS, admitPerSecond: config.ADMIT_PER_SECOND, rateLimits: config.RATE_LIMITS },
+      'listening',
+    );
   });
 }
 
@@ -42,14 +61,17 @@ function onShutdown(stop: () => void): void {
 }
 
 async function runSingle(config: Config, logger: Logger): Promise<void> {
-  const { client, db } = await connect(config);
+  const { client, db, redis, queue } = await connect(config, logger);
   await ensureIndexes(db);
-  const stopSweeper = sweep(db, config, logger);
-  const server = listen(db, config, logger);
+  const stopBackground = background(db, queue, config, logger);
+  const server = listen(db, redis, queue, config, logger);
   onShutdown(() => {
     logger.info('shutting down');
-    stopSweeper();
-    server.close(() => void client.close());
+    stopBackground();
+    server.close(() => {
+      void client.close();
+      redis.disconnect();
+    });
   });
 }
 
@@ -59,9 +81,9 @@ async function runPrimary(config: Config, logger: Logger): Promise<void> {
   // keep-alive clients it only hands over each new connection, not each request.
   cluster.schedulingPolicy = cluster.SCHED_RR;
 
-  const { client, db } = await connect(config);
+  const { client, db, redis, queue } = await connect(config, logger);
   await ensureIndexes(db);
-  const stopSweeper = sweep(db, config, logger);
+  const stopBackground = background(db, queue, config, logger);
 
   let stopping = false;
   cluster.on('exit', (worker, code, signal) => {
@@ -75,16 +97,22 @@ async function runPrimary(config: Config, logger: Logger): Promise<void> {
   onShutdown(() => {
     logger.info('shutting down');
     stopping = true;
-    stopSweeper();
+    stopBackground();
     for (const worker of Object.values(cluster.workers ?? {})) worker?.kill();
     void client.close();
+    redis.disconnect();
   });
 }
 
 async function runWorker(config: Config, logger: Logger): Promise<void> {
-  const { client, db } = await connect(config);
-  const server = listen(db, config, logger);
-  onShutdown(() => server.close(() => void client.close()));
+  const { client, db, redis, queue } = await connect(config, logger);
+  const server = listen(db, redis, queue, config, logger);
+  onShutdown(() =>
+    server.close(() => {
+      void client.close();
+      redis.disconnect();
+    }),
+  );
 }
 
 main().catch((err: unknown) => {

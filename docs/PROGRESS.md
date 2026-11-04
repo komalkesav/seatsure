@@ -10,7 +10,7 @@ Update this at the end of every stage. A feature goes under "verified" only when
 | 2 | Atomic claim and expiring holds (Redis stand-in) | Done and verified (harness/RESULTS-stage2.md) |
 | 3 | Core on MongoDB | Done and accepted by the owner (2026-11-03). The 200,000-in-60-s rush moved to stage 8 (RESULTS-stage3.md) |
 | 4 | Razorpay payment | Closed by the owner (2026-11-04) without the real test-mode payment; tests pass, real test orders created |
-| 5 | Queue, rate limits, bot blocking | Not started |
+| 5 | Queue, rate limits, bot blocking | In progress: built, waiting for Redis on this PC to run its tests and the load run |
 | 6 | Frontend | Not started |
 | 7 | Live updates and waitlist | Not started |
 | 8 | Full-stack load test and report | Not started |
@@ -137,3 +137,34 @@ Open problems:
 - From the campus network, Cloudflare's region2 tunnel servers are blocked (QUIC and HTTP/2); region1 works.
 - Razorpay Checkout's UPI test ID failed with "invalid UPI QR" (2026-11-04); the test card was not tried.
 - The owner's PowerShell blocks `npm.ps1` (execution policy); `npm.cmd run ...` works without changing it. Anything that calls Razorpay or Cloudflare must run in the owner's terminal, not Claude Code's sandbox.
+
+### Stage 5 (in progress, 2026-11-04)
+
+Where it stands: code, tests and the load scenario are written; nothing that needs Redis has run, because this PC has no Redis yet (no Docker, WSL without a distro). The owner's choice was Memurai; installing it was refused for Claude (installing outside software), so the owner runs it:
+`winget install --id Memurai.MemuraiDeveloper --exact --source winget` (one admin prompt; Memurai's license is the owner's to accept).
+
+Done and verified:
+- Without Redis, the 39 earlier tests still pass, and a rush booking gets 503 `queue_unavailable` while a journey without a rush still books (`api/test/queue.test.ts`, "queue with Redis down"): 40 of 52 tests pass, one run. Typecheck and lint clean. k6 parses `loadtest/scenario-q.js`.
+
+Done, not verified (tests written, not yet run against Redis):
+- Waiting queue (`api/src/queue.ts`, `api/src/routes/queue.ts`): join, status with heartbeat, admission worker (one Lua round a second), admission check on rush bookings (403 with the queue status), sold-out shortcut. Tests in `api/test/queue.test.ts`: order kept, joins at the same moment get different places, one entry per user, at most N per round, the worker lets in no more than N a second, dead users skipped without using a place, rush booking needs an admission, no queue without a rush, sold-out shortcut and its clearing on cancel.
+- Token-bucket rate limits (`api/src/ratelimit.ts`) on the routes in MICRO_DESIGN section 7. Tests in `api/test/ratelimit.test.ts`: 429 with `Retry-After`, a made-up `X-Forwarded-For` gets no fresh allowance, booking limited per user.
+- `scripts/verify.ts` now reports `claimsPerSecond` (bookings per second of `createdAt`). Not run yet.
+
+Not done:
+- The 12 Redis tests (run `npm test` once Memurai runs).
+- The run (STAGES "done when"): `powershell -File loadtest/run-scenario-q.ps1 -Label q1` with the local replica set and Redis running, more than once; compare `claimsPerSecond.max` with `ADMIT_PER_SECOND` (50 in the run script) and with stage 3's runs; write `RESULTS-stage5.md` with its limits.
+- `docs/notes/stage-5.md`, including what bot blocking does not stop.
+
+Decisions changed (with the owner's OK):
+- Redis on this PC: Memurai Developer (Windows), chosen by Claude after the owner answered "id" (read as "I don't know") and said "build". Production (stage 9) still uses Redis from docker-compose.
+- `ioredis` 6.0.0 added (on the decisions list).
+
+For the owner to confirm (MICRO_DESIGN sections 6 and 7, "As built"):
+- New routes `POST` and `GET /api/journeys/:id/queue`; N per rush journey; admission not used up by booking; 5-s in-memory rush flag.
+- The rate-limit table and which rules let requests through when Redis fails.
+- `RATE_LIMITS` and `TRUST_PROXY` settings; scenario A now runs with `RATE_LIMITS=off`.
+- ADMIT_PER_SECOND default 250, from stage 3's run a4 (one process clean at 250 a second on this laptop).
+
+Open problems:
+- With Redis down, the API logs a "redis error" line on each reconnect attempt and an "admission round failed" line each second.
