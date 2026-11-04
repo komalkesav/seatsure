@@ -9,7 +9,7 @@ Update this at the end of every stage. A feature goes under "verified" only when
 | 1 | Naive server and load test (Redis stand-in) | Done and verified (harness/RESULTS.md) |
 | 2 | Atomic claim and expiring holds (Redis stand-in) | Done and verified (harness/RESULTS-stage2.md) |
 | 3 | Core on MongoDB | Done and accepted by the owner (2026-11-03). The 200,000-in-60-s rush moved to stage 8 (RESULTS-stage3.md) |
-| 4 | Razorpay payment | In progress |
+| 4 | Razorpay payment | Closed by the owner (2026-11-04) without the real test-mode payment; tests pass, real test orders created |
 | 5 | Queue, rate limits, bot blocking | Not started |
 | 6 | Frontend | Not started |
 | 7 | Live updates and waitlist | Not started |
@@ -26,7 +26,7 @@ The SeatSure bullets on the resume, in plain words, and the evidence needed befo
 | Tested a basic version first under heavy load and found it sold the same seat to many people | Already true | harness/RESULTS.md |
 | Waiting queue and bot blocking to control the rush | Stage 5 done | Stage 5 run and tests |
 | Holding each seat while the user pays | Stage 3 and 4 done | Stage 3 tests and run |
-| Confirming a booking only after payment is verified | Stage 4 done | Signature and webhook tests, one test-mode payment |
+| Confirming a booking only after payment is verified | Stage 4 done | Signature and webhook tests (done). One test-mode payment: **skipped**, so this rests on tests with a fake gateway; real test orders were created, no real payment confirmed |
 | Moving the waitlist up after a cancellation | Stage 7 done | Waitlist tests |
 | Showing live seat availability | Stage 7 done | Two-window check |
 | Automatic tests on every change | Stage 9 done | Green CI run |
@@ -96,52 +96,44 @@ Open problems:
 - The MongoDB driver (7.8) loads Node's `os` module with a dynamic `import()`, which Jest's sandbox blocks; the test helper passes `runtimeAdapters: { os }`. Any new test that makes its own `MongoClient` must do the same.
 - npm 12 blocks install scripts by default. bcrypt, esbuild and mongodb-memory-server work without them (prebuilt binaries; mongod downloads on first use). If a fresh install ever fails at runtime, check `npm install-scripts ls`.
 
-### Stage 4 (in progress, 2026-11-03)
+### Stage 4 (2026-11-03 to 2026-11-04)
 
-Where it stands (paused 2026-11-04, owner's call: "fix later"): steps 1 to 4 done; step 5 set up and checked up to the payment itself, twice. Left: one real payment confirmed end to end (the stage's "done when"), then `docs/notes/stage-4.md`. Keys are read only from `.env`, never pasted in chat.
+Closed by the owner on 2026-11-04 without the real test-mode payment ("skip this payment stuff"). STAGES.md's second "done when" line, one real test-mode payment confirming a booking end to end, is **not met**; the test line is. Keys are read only from `.env`, never pasted in chat.
 
-Second attempt (2026-11-04, about 07:15 to 07:55 UTC):
-- The tunnel would not connect at first: cloudflared looked up Cloudflare's tunnel server and got the dummy 192.0.2.1, in the owner's own terminal this time, on and off (WebFetch got it too). The campus DNS server (172.20.0.77) gave real answers 6 times out of 6 when asked directly, so the dummy answer comes from somewhere on this PC; cause not found. Fixed by naming the server: `--edge 198.41.192.7:7844` (Chennai, `maa01`). An unsigned POST through the tunnel then got 400 `bad_signature`.
-- The owner signed up, booked and pressed Pay; real test orders were created. Checkout's UPI test ID failed with "invalid UPI QR"; the card was not tried before the owner paused.
-- A `createOrder` call to Razorpay took over 10 s: the client's timeout fired and the API answered **500** ("unhandled error", a `TimeoutError`). Presses during the wait got 409 `in_progress` and the next press after it got a new order (200), so the retry rules held.
-
-Open problems from this attempt (not fixed):
-- A Razorpay timeout or network error should answer 502 or 503 (`payment_provider_unavailable`), not 500: wrap `fetch` errors in `GatewayError` in `razorpay.ts` and map gateway errors in the pay route. Test first.
-- A timed-out `createOrder` may still have made an order at Razorpay, so a retry can leave a second order for the same booking (same receipt). Only the stored one can be paid through our page, and unpaid orders lapse, so no money risk seen; worth knowing for the notes.
-
-To resume step 5 (everything was stopped; the local database is empty again):
-1. In the owner's Terminal panel (outside Claude's sandbox; `npm.cmd`, not `npm`): `npm.cmd run db:local`, then `npm.cmd run seed`, then `npm.cmd run api` and `npm.cmd run pay-test`.
-2. `cloudflared tunnel --no-autoupdate --edge 198.41.192.7:7844 --url http://127.0.0.1:4002` (full path `C:\Users\komal\AppData\Local\Microsoft\WinGet\Links\cloudflared.exe`; `--edge` because of the dummy-address problem above). A quick tunnel gets a **new URL every start**, so the webhook URL in the Dashboard must be set to `https://<new>.trycloudflare.com/api/payments/webhook` each time. Earlier URLs are dead. Check it from the built-in browser (a GET gives the forwarder's empty 404, an unsigned POST gives 400 `bad_signature`).
-3. Dashboard, test mode (path from Razorpay's docs, read 2026-11-04): Accounts & Settings, then Webhooks under "Website and app settings", then "+ Add New Webhook" (or select it and Edit). URL as above, the secret from `RAZORPAY_WEBHOOK_SECRET` in `.env`, events `payment.captured` and `order.paid`. Razorpay's docs give OTP 754081 for webhook changes in test mode. Automatic capture is Razorpay's default (docs), so only check it was not set to manual.
-4. http://127.0.0.1:4001: sign up, book, pay with a **test card**, not UPI: Visa `4100 2800 0000 1007` (from Razorpay's test-card docs), any future expiry, any CVV, then Success on the mock bank page. Then check booking, seat and `webhookEvents` in the database, and the API log for the webhook request.
-
-Seen in the setup run: the sweeper released both run-out test holds on its own. cloudflared's precheck found Cloudflare's region2 blocked from the campus network (QUIC and HTTP/2) and region1 open; the tunnel connected through region1, and an unsigned POST through it reached the webhook (400 `bad_signature`). If it fails to connect next time, try `--protocol http2`.
-
-Done and verified (38 tests, 5 runs in a row; typecheck and lint clean):
-- Pay window: extends the hold once, one order per booking for the booking's amount; pressing again returns the same order; 410 and no order when the hold is gone; nobody else can pay for a booking (`api/test/payment.test.ts`).
-- Client callback: bad signature refused; a signature made over Checkout's order id instead of ours refused; good signature confirms only a captured payment, otherwise 202.
+Done and verified (39 tests, 3 runs in a row after the last code change; typecheck and lint clean):
+- Pay window: extends the hold once, to the later of its end and now plus 5 minutes; one order per booking for the booking's amount; pressing again returns the same order; 410 and no order when the hold is gone; nobody else can pay for a booking (`api/test/payment.test.ts`).
+- Client callback: bad signature refused; a signature made over Checkout's order id instead of ours refused; a good signature confirms only a captured payment, otherwise 202.
 - Webhook: bad signature refused; `payment.captured` confirms booking and seat; one event delivered 4 times (3 at once) confirms once and is recorded once; webhook and callback together confirm once; wrong amount not confirmed; a crash between the seat and booking writes is repaired by the next delivery; a payment after the hold was lost is refunded once, also when delivered twice (I6); other events change nothing.
 - The fetch-based Razorpay client sends the right URL, Basic auth and body, encodes ids into the path, and its errors never contain the secret (`api/test/razorpay-client.test.ts`, with fetch replaced).
+- Against the real Razorpay test API (2026-11-03 and 2026-11-04): `POST /pay` created real test orders for 75,500 paise and Checkout opened with them; presses while the first one waited for Razorpay got 409 `in_progress`.
+- Dev-only payment page, `npm run pay-test` (`scripts/pay-test.ts` and `.html`): page and `/api` pass-through on 127.0.0.1:4001; webhook-only forwarder on 127.0.0.1:4002, which answers 404 to anything but `POST /api/payments/webhook`. Through a cloudflared quick tunnel to 4002, an unsigned POST from the internet got 400 `bad_signature` (two tunnels, both days).
+- Test-mode keys in the root `.env`, made from the owner's key CSV by a script that prints no values (key id starts `rzp_test_`). `keys/` is git-ignored, because the CSV sat in `api/keys/` unignored.
 - cloudflared 2026.10.7 installed with winget (per user).
-- Test-mode keys in the root `.env` (made from the owner's key CSV by a script that prints no values; key id starts `rzp_test_`). `keys/` is git-ignored, since the CSV sat in `api/keys/` unignored.
-- The fetch client against the real Razorpay test API (2026-11-04): `POST /pay` created a real test order for 75,500 paise and Checkout opened with it.
-- Dev-only payment page, `npm run pay-test` (`scripts/pay-test.ts` and `.html`): page and `/api` pass-through on 127.0.0.1:4001; webhook-only forwarder on 127.0.0.1:4002, which answers 404 to anything but `POST /api/payments/webhook`. The cloudflared quick tunnel points at 4002, so the internet reaches only the signed webhook; an unsigned POST through the tunnel got 400 `bad_signature`.
 
-Not done yet (step 5 of the plan):
-- The webhook in the Dashboard (owner), one real test-mode payment end to end, `docs/notes/stage-4.md`.
+Done, not verified:
+- Confirming from a real Razorpay webhook or a real Checkout callback: tested only with the fake gateway and signed test events.
+- Refunding through the real refund API: tested only with the fake gateway.
 
-Found in the real run, and fixed:
-- The pay window set the hold's end to now plus 5 minutes, as MICRO_DESIGN section 4 said, but with a 10-minute hold that shortened it: a booking held until 19:38 was cut to 19:33 when Pay was pressed. Fixed with the owner's OK (2026-11-04): the hold now ends at the later of its current end and now plus the pay window. Test first (`never shortens a hold ...` in `api/test/payment.test.ts`, seen failing with 20 minutes cut to 5); 39 tests pass 3 runs in a row.
+Not done:
+- One real test-mode payment end to end (skipped by the owner). Steps, as far as they were checked: `docs/notes/stage-4.md`, "Manual test".
+- A Razorpay timeout or network error answers 500; it should answer 502 or 503 (`payment_provider_unavailable`): wrap `fetch` errors in `GatewayError` in `razorpay.ts` and map gateway errors in the pay route, test first.
+- Reconciliation for a captured payment that neither the webhook nor the callback confirmed.
 
-Running it on this PC:
-- Claude Code's command sandbox answers every outside host name with 192.0.2.1, so anything that calls Razorpay or Cloudflare (the API, cloudflared) runs in the owner's Terminal panel, outside the sandbox. Seeding and local checks work inside it.
-- The owner's PowerShell blocks `npm.ps1` (execution policy); `npm.cmd run ...` works without changing it.
+Evidence files: `api/test/payment.test.ts`, `api/test/razorpay-client.test.ts`, `docs/notes/stage-4.md`. The real-run observations come from the API and cloudflared logs in the Terminal panel; they were not saved to files.
 
 Decisions changed (with the owner's OK):
 - Razorpay is called with plain `fetch`, no `razorpay` package (owner, 2026-11-03).
-- Pay window: the later of the hold's end and now plus 5 minutes, not always now plus 5 minutes (owner, 2026-11-04; MICRO_DESIGN section 4).
+- Pay window: the later of the hold's end and now plus 5 minutes, not always now plus 5 minutes (owner, 2026-11-04; MICRO_DESIGN section 4). Found in the real run: a hold until 19:38 was cut to 19:33 when Pay was pressed; the test was seen failing (20 minutes cut to 5) before the fix.
+- Stage 4 closed without the real test-mode payment (owner, 2026-11-04).
 
 For the owner to confirm:
 - The client callback asks Razorpay whether the payment was captured before confirming (one extra API call), because a signature alone does not prove capture.
 - A signed webhook with the wrong amount or an unknown order is answered 200 and logged, not refunded automatically.
 - New index: bookings on `razorpayOrderId` (unique, sparse).
+
+Open problems:
+- A timed-out `createOrder` may still have made an order at Razorpay, so a retry can leave a second, unused order for the same booking (same receipt). No money moves unless it is paid, and the page offers only the stored one.
+- Name lookups on this PC sometimes return the dummy 192.0.2.1: always in Claude Code's command sandbox, and on 2026-11-04 also, on and off, in the owner's terminal and in WebFetch. The campus DNS server (172.20.0.77) answered correctly 6 times out of 6 when asked directly; cause not found. cloudflared works with `--edge 198.41.192.7:7844`.
+- From the campus network, Cloudflare's region2 tunnel servers are blocked (QUIC and HTTP/2); region1 works.
+- Razorpay Checkout's UPI test ID failed with "invalid UPI QR" (2026-11-04); the test card was not tried.
+- The owner's PowerShell blocks `npm.ps1` (execution policy); `npm.cmd run ...` works without changing it. Anything that calls Razorpay or Cloudflare must run in the owner's terminal, not Claude Code's sandbox.
