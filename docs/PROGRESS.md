@@ -11,6 +11,7 @@ Update this at the end of every stage. A feature goes under "verified" only when
 | 3 | Core on MongoDB | Done and accepted by the owner (2026-11-03). The 200,000-in-60-s rush moved to stage 8 (RESULTS-stage3.md) |
 | 4 | Razorpay payment | Closed by the owner (2026-11-04) without the real test-mode payment; tests pass, real test orders created |
 | 5 | Queue, rate limits, bot blocking | Done and verified (2026-11-04): claims held at the configured rate with the claim limit (RESULTS-stage5.md) |
+| 5b | Fairer opening (shuffled pre-queue) and verified accounts (email OTP, demo mode) | Not started (added by the owner, 2026-11-04) |
 | 6 | Frontend | Not started |
 | 7 | Live updates and waitlist | Not started |
 | 8 | Full-stack load test and report | Not started |
@@ -177,11 +178,15 @@ Open problems:
 - With Redis down, the API logs a "redis error" line on each reconnect attempt and an "admission round failed" line each second.
 - k6 dropped 322 of 1,500 users in q1 for lack of ready virtual users; q2 pre-allocated 1,500 and dropped none.
 
-### Next: stage 6, frontend (not started)
+### Next: stage 5b, then stage 6
 
 Stopped 2026-11-04 after stage 5. Nothing running; the local database is empty again.
 
-Plan put to the owner, waiting for the go-ahead:
+Stage 5b comes first (added by the owner to STAGES.md on 2026-11-04, "run it as its own short session"): `opensAt` with a shuffled pre-queue (Fisher-Yates with `crypto.randomInt`), a switch that is safe against joins during the shuffle, and an email OTP before joining, in demo mode (code in the server log) unless the owner approves an email provider. Its plan still needs the owner's go-ahead. Stage 7 also gained a waitlist cap per class (25% of seats, atomic conditional count).
+
+The owner said MICRO_DESIGN.md was updated for stage 5b and the waitlist cap too, but on 2026-11-04 the file on disk had no such change (git saw no difference); ask the owner before designing from it.
+
+Stage 6 plan put to the owner, waiting for the go-ahead:
 - `web/` with React, Vite and TypeScript (on the decisions list), plain CSS, no UI library; Vite passes `/api` to the API in development.
 - Screens: register and login; train list and seat map (coaches sorted by number, see stage 3 open problems); queue screen (place, check-in every 3 to 5 s with jitter, wait and retry on 429 `claim_busy`); hold countdown; Razorpay Checkout and confirmation; my bookings with cancel.
 - Component tests for the seat map and the countdown. End-to-end browser test skipped unless the owner asks (big download).

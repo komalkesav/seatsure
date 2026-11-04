@@ -51,6 +51,25 @@ Done when:
 
 Resume: makes "waiting queue and bot blocking" true, in the limited sense above.
 
+## Stage 5b: fairer opening and verified accounts
+
+Added on 2026-11-04, after stage 5 was built. Run it as its own short session.
+
+Why:
+- A plain first-come queue rewards speed, and speed favours bots. Queue-it's virtual queue randomizes everyone who arrives before a timed sale, and puts later arrivals at the back.
+- IRCTC's main reported anti-bot measure is verified identity (Aadhaar OTP for Tatkal bookings, reported in December 2025), not network filtering.
+
+Build:
+- An `opensAt` time on a rush journey. Before it, joining adds the user to a pre-queue (a Redis set, one entry per user). At `opensAt`, one process shuffles the pre-queue once and gives each user a place in the normal queue in that random order. Use a proper shuffle (Fisher-Yates) with `crypto.randomInt`, not `Math.random`. After `opensAt`, arrivals join at the back in order of arrival.
+- The switch must be safe against joins that arrive during the shuffle: each one either lands in the pre-queue before the shuffle takes it, or goes behind the shuffled block. Never lost, never twice. Use one Lua script or a phase flag, and test it.
+- An email OTP before a user may join the queue: one code per user, short expiry, a few tries, stored hashed. Sending real email needs a new dependency or provider, so ask the owner first (CLAUDE.md rule 7). Until then, run the OTP in demo mode: the code is printed in the server log, and every write-up says the OTP step is a demo that verifies nothing.
+
+Done when:
+- Tests pass: every pre-queue user gets exactly one place; everyone who arrives after `opensAt` is behind them; a user joining twice before opening appears once; with a fixed random source the shuffle gives a known order; joining without a valid OTP is refused; a join during the switch is not lost or doubled.
+- The write-up says what this does and does not do. The raffle removes the advantage of arriving first, not the advantage of having many accounts. An OTP in demo mode proves nothing about who the user is.
+
+Resume: no new line. Keep the stage 5 wording.
+
 ## Stage 6: Frontend
 
 Build:
@@ -66,11 +85,14 @@ Done when:
 Build:
 - Socket.io batches, snapshot plus delta with `seq`, reconnect reload.
 - Waitlist join, `promoteNext`, notification to the promoted user (socket plus stored), pay window, next-in-line on expiry.
+- Waitlist cap per class: at most 25% of the seats in that class, configurable. Once the cap is reached, new waitlist joins are refused with a clear message. The 25% comes from a reported IRCTC move (Business Today, May 2026); here it is a policy choice, not a measurement.
+- Keep the waitlist count with an atomic conditional update (count below the cap), not count-then-insert, which can go over the cap when requests race. Decrease it when an entry leaves.
 
 Done when:
 - Two browser windows show a booking from one in the other. Record how long it took if a time is quoted, and say how it was measured.
 - Invariant I7 test passes: cancel while fresh claims run; the freed seat goes to the waitlist.
 - Cancelling a confirmed booking refunds it (test mode) and promotes the first waiting user.
+- 200 simultaneous waitlist joins against a cap of 10 give exactly 10 entries. The cap only refuses new waitlist joins; it does not stop bookings, promotions or the queue.
 
 Resume: makes "live seat availability" and "waitlist moves up after a cancellation" true.
 
