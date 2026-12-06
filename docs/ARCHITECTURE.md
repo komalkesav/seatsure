@@ -15,8 +15,8 @@
 
 ## Data model (MongoDB)
 
-- `users`: email (unique), passwordHash, createdAt.
-- `journeys`: trainNumber, trainName, from, to, departure, classes with price in paise, `rush` flag (queue on or off), `seq` counter for live-update ordering.
+- `users`: email (unique), passwordHash, createdAt, emailVerifiedAt (once the email code was confirmed), otp (the current code's keyed hash, expiry and tries; removed once used).
+- `journeys`: trainNumber, trainName, from, to, departure, classes with price in paise, `rush` flag (queue on or off), optional `opensAt` (a timed opening for a rush journey), `seq` counter for live-update ordering.
 - `seats`: journeyId, class, coach, number, `status` (`free`, `held`, `confirmed`), heldBy, bookingId, holdExpiresAt, payStarted.
   - Unique index on (journeyId, coach, number).
   - Index on (journeyId, class, status, coach, number) for the claim's first step (the sort fields are in the index, so the first free seat in order is its first entry).
@@ -43,6 +43,8 @@ All start with `REDIS_PREFIX` (`seatsure:` by default). Redis never decides who 
 - `rl:{rule}:{address or user}`: token bucket (tokens, last refill).
 - `soldout:{journey}:{class}`: sold-out shortcut, 3 s.
 - `claims:{journey}:{second}`: claim limit, bookings let through to the claim in that second of Redis's clock, 2 s.
+- `prequeue:{journey}`: set of users who joined before `opensAt`; deleted when their shuffled places are written.
+- `prequeues`: set of journeys with a pre-queue still to open (what the opener visits).
 
 ## Seat states
 
@@ -57,7 +59,7 @@ A seat must never appear as `free` while its class has someone waiting (invarian
 
 ## Main flow (rush)
 
-1. User logs in and opens the journey. If `rush` is on, they join the queue and get a position.
+1. User logs in and opens the journey. If `rush` is on, they join the queue and get a position (only with a verified email). If the journey has a timed opening and it has not come yet, they wait in a pre-queue; at opening everyone in it gets a place in a random order, ahead of anyone who comes later.
 2. The admission worker lets a fixed number of users per second through by giving each an admission token.
 3. User with a token calls `POST /bookings`. The API creates the booking row first, then claims a seat atomically. No seat left: booking is cancelled, 409 returned.
 4. User calls `POST /bookings/:id/pay`. The API creates a Razorpay order and extends the hold once.

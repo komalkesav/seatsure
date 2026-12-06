@@ -97,7 +97,19 @@ Purpose: let users in at a rate the database can take, in the order they arrived
   - So a claim limit sits just before the claim for rush journeys (owner's OK, 2026-11-04): a counter per second of Redis's clock lets N bookings through each second; the rest get 429 `claim_busy` with `Retry-After: 1` and retry with the same idempotency key. It comes after the sold-out check, so sold-out answers never use a slot. With it, claims stayed at 50 a second in the runs (at most 52 counted by the API's clock).
   - The rush flag is read from MongoDB at most every 5 s per journey and kept in memory, so a request that will be turned away costs no database read.
   - Without Redis, rush routes answer 503 `queue_unavailable`; bookings for journeys without a rush still work.
-- Timed opening (stage 5b, planned, not built; see STAGES.md): before `opensAt`, joins go into a pre-queue set. At `opensAt` one script shuffles it once (Fisher-Yates, `crypto.randomInt`) and writes the places into the normal queue in that order, starting the arrival counter after the shuffled block so later arrivals land behind. A join during the switch must land on exactly one side. An email OTP is required before joining; demo mode prints the code and proves nothing.
+- Timed opening (stage 5b). The owner's plan: before `opensAt`, joins go into a pre-queue set. At `opensAt` one script shuffles it once (Fisher-Yates, `crypto.randomInt`) and writes the places into the normal queue in that order, starting the arrival counter after the shuffled block so later arrivals land behind. A join during the switch must land on exactly one side. An email OTP is required before joining; demo mode prints the code and proves nothing.
+- Timed opening as built (stage 5b, `api/src/queue.ts`; two differences from the plan above, for the owner to confirm):
+  - `opensAt` is an optional date on a rush journey (seed: `--rush --opens-in <seconds>`), shown by `GET /api/journeys/:id`, and kept in memory with the rush flag (5 s). It is meant to be set once, before anyone joins.
+  - Join: before `opensAt` by Redis's clock, the user goes into `prequeue:{journey}` (a set, so once however often they press) and the journey into `prequeues`. The answer is `{ state: 'pre_queue', opensInSeconds }`. The check-in keeps the heartbeat as before.
+  - From `opensAt` on, the join script never adds to the pre-queue again. So the set is frozen, and there is no phase flag to keep in step: the time itself is the switch, read from one clock.
+  - Opening: the admission loop (one process) first visits `prequeues`. Once Redis's clock is past `opensAt`, it reads the set, sorts it (Redis returns a set in no fixed order), shuffles it in Node and calls one Lua script with the order.
+  - **Difference 1:** the shuffle runs in Node, not in the script, because Lua inside Redis has only `math.random`. Reading, shuffling and writing are three steps, but only the write changes anything, and it is one script.
+  - The write gives the drawn users places -n to -1 in that order and deletes the pre-queue, in one script, only if the list is exactly the set (same size, all members, nobody twice). Otherwise it answers -1, changes nothing, and the next round reads again. A crash before the write also changes nothing.
+  - **Difference 2:** instead of moving the arrival counter past the block, the block gets negative places and the counter keeps counting from 1. The block's size is only known when the opener reads it, and people who join in the second between opening and the write already hold numbers from 1. Negative places sort before all of them without reserving anything.
+  - During the switch, a pre-queue user who joins or checks in is told `{ state: 'opening' }` and is not added again. Anyone else joins at the back as usual.
+  - Admission skips a journey while its pre-queue exists, so nobody who came after opening gets in before the block has its places.
+  - Script arguments go to Redis as one array, so a big pre-queue is not spread into one function call (V8 limits the number of arguments a call can take).
+  - Not measured: how long the write blocks Redis for a large pre-queue (one script, one `SISMEMBER` and one `ZADD` per user).
 
 ## 7. Rate limiting and bot blocking
 
@@ -116,6 +128,7 @@ Purpose: let users in at a rate the database can take, in the order they arrived
   | queue join | user | 5 | 5/min | 503 |
   | queue status | user | 5 | 1/s | 503 |
   | booking | user | 5 | 1/s | let through (the admission check still guards a rush) |
+  | email code request (stage 5b) | user | 3 | 3 per 10 min | let through |
 
   - The time inside the script comes from Redis, so API processes with drifting clocks agree.
   - `TRUST_PROXY` (empty by default) decides whether `X-Forwarded-For` counts; behind Nginx on the same host it is `loopback`. A test checks that a made-up header gets no fresh allowance when no proxy is trusted.
@@ -145,7 +158,16 @@ Purpose: let users in at a rate the database can take, in the order they arrived
 - bcrypt (cost 10) for passwords. JWT (HS256) access token, 1 hour, `sub` is the user id. Secret from the environment.
 - zod validates every request body and param. helmet for headers. CORS allow-list of the web origin.
 - Webhook route is the only one without JWT; it relies on the signature.
-- Log request id, user id, journey id. Never log passwords, tokens or Razorpay secrets.
+- Log request id, user id, journey id. Never log passwords, tokens or Razorpay secrets. One exception, on purpose: in demo mode the email code is logged (below).
+- Verified email (stage 5b, as built, `api/src/otp.ts` and `api/src/routes/auth.ts`). Owner's choice, 2026-12-07: checked once per account, not on every queue join; demo mode only.
+  - `POST /api/auth/otp` (logged in): a new 6-digit code from `crypto.randomInt`, replacing any earlier code and its tries, so one code per user. 202 with `{ expiresInSeconds: 600, demo }`. 409 `already_verified` for a verified account. Limited to 3 per 10 minutes per user (section 7), because a real email provider charges per message.
+  - Stored on the user as `otp: { hash, expiresAt, tries }`. The hash is HMAC-SHA256 of the user id and code, keyed with `JWT_SECRET`. A plain hash of a 6-digit code is reversed by trying all million codes, so a copy of the database alone would give the codes away. bcrypt is not used: it costs CPU on every try and is no harder to brute-force over a million codes once the attacker has the hash.
+  - `POST /api/auth/otp/verify` with `{ code }`: one atomic `findOneAndUpdate` takes a try first, only if fewer than 5 have been used and the code has not expired. Then the hash is compared in constant time. So 20 guesses sent at once still get 5 tries between them.
+  - Wrong code: 400 `wrong_code` with `triesLeft`. No code, expired, tries used up or already used: 400 `no_valid_code`. Right code: sets `emailVerifiedAt`, removes the code, and answers a new token.
+  - The token carries `emailVerified: true` (login sets it for verified accounts), so the queue checks it without a database read. A token made before verifying keeps saying false until the page swaps in the new one.
+  - Queue join without it: 403 `email_not_verified`. Only joining needs it; bookings for journeys without a rush do not.
+  - Sending sits behind a small interface (`OtpSender`), like the payment gateway. Only the demo sender exists: it logs the email and code with "verifies nothing", and the answer says `demo: true`. A real provider is a new dependency and needs the owner's OK (CLAUDE.md rule 7).
+  - In demo mode this proves nothing about who the user is: nobody shows they can read the inbox, and anyone who can read the server log can verify any account.
 
 ## 11. Tests
 

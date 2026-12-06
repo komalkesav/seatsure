@@ -11,7 +11,7 @@ Update this at the end of every stage. A feature goes under "verified" only when
 | 3 | Core on MongoDB | Done and accepted by the owner (2026-11-03). The 200,000-in-60-s rush moved to stage 8 (RESULTS-stage3.md) |
 | 4 | Razorpay payment | Closed by the owner (2026-11-04) without the real test-mode payment; tests pass, real test orders created |
 | 5 | Queue, rate limits, bot blocking | Done and verified (2026-11-04): claims held at the configured rate with the claim limit (RESULTS-stage5.md) |
-| 5b | Fairer opening (shuffled pre-queue) and verified accounts (email OTP, demo mode) | Code and tests done (2026-12-07); docs and stage notes not written yet |
+| 5b | Fairer opening (shuffled pre-queue) and verified accounts (email OTP, demo mode) | Done and verified by tests (2026-12-07); the email code is a demo that verifies nothing |
 | 6 | Frontend | Not started |
 | 7 | Live updates and waitlist | Not started |
 | 8 | Full-stack load test and report | Not started |
@@ -178,29 +178,65 @@ Open problems:
 - With Redis down, the API logs a "redis error" line on each reconnect attempt and an "admission round failed" line each second.
 - k6 dropped 322 of 1,500 users in q1 for lack of ready virtual users; q2 pre-allocated 1,500 and dropped none.
 
-### Stage 5b (2026-12-07, stopped early: usage limit)
+### Stage 5b (2026-12-07)
 
-Owner's go-ahead 2026-12-07: the code is checked once per account (not on every join), demo mode only.
+Owner's go-ahead 2026-12-07, with the email code checked once per account (not on every queue join) and demo mode only. No new dependencies. No load run: nothing in this stage changes the claim rate.
 
-Done and verified (75 tests, 3 runs in a row against Memurai after the last change; typecheck and lint clean; the 19 new tests were seen failing against stubs first):
-- Timed opening (`api/src/queue.ts`, `api/test/opening.test.ts`): before `opensAt` (Redis's clock) a join goes into a pre-queue set; one join per user however often pressed. At opening the admission loop reads the set, sorts it, shuffles it (Fisher-Yates, `crypto.randomInt`) and one Lua script writes places -n..-1 and deletes the set, only if the set is exactly what was shuffled. Later arrivals count up from 1, so they are behind. Nobody is admitted while the pre-queue exists. Tests: every pre-queue user gets one place; later arrivals behind in arrival order; known order with a fixed source; 60,000 shuffles of three items come up evenly; joins between the read and the write, and racing the opener, are neither lost nor doubled; the write refuses a missing, extra, foreign or repeated user; the worker opens it and then admits.
-- Email code (`api/src/otp.ts`, `api/src/routes/auth.ts`, `api/test/otp.test.ts`): `POST /api/auth/otp` and `/api/auth/otp/verify`; 6 digits, HMAC-SHA256 with the server secret stored, 10 minutes, 5 tries taken atomically (20 guesses at once get 5), one code per user, 3 codes per 10 minutes per user. The token carries `emailVerified`; queue join without it is 403 `email_not_verified`. Demo sender prints the code with "verifies nothing".
+Done and verified (75 tests, 3 runs in a row against Memurai after the last code change; typecheck and lint clean; the 19 new tests were seen failing against stubs before the code):
+- Timed opening (`api/src/queue.ts`, tests in `api/test/opening.test.ts`):
+  - Before `opensAt` (by Redis's clock) a join goes into a pre-queue set, once per user however often they press join (10 presses at once by 10 users: 30 users, 30 entries).
+  - At opening, the admission loop reads the set, sorts it, shuffles it (Fisher-Yates, `crypto.randomInt`), and one Lua script gives places -n to -1 and deletes the set. It does so only if the list is exactly the set; a missing, extra, foreign or repeated user is refused and nothing changes.
+  - Every pre-queue user gets exactly one place. Later arrivals are behind them, in arrival order. Nobody is let in while the pre-queue waits for its places. With a fixed random source the order is known.
+  - Joins sent between the opener's read and its write, and joins racing the opener (50 pre-queue users re-joining plus 25 new), are neither lost nor doubled.
+  - The admission worker lets nobody in before opening, opens the pre-queue within a second of opening, then admits.
+  - Before opening, a rush booking gets 403 with the `pre_queue` status.
+- Fisher-Yates itself: known order with a scripted source, each step drawing from 0 to i. 60,000 shuffles of three items give each of the 6 orders between 9,000 and 11,000 times; both classic mistakes fall outside that.
+- Email code (`api/src/otp.ts`, `api/src/routes/auth.ts`, tests in `api/test/otp.test.ts`):
+  - Joining a queue without a verified email: 403 `email_not_verified`, nothing written to Redis.
+  - The right code verifies the account and returns a token that can join; a later login can too; the old token still cannot.
+  - Only a keyed hash, expiry and tries are stored, never the code. A code works once.
+  - Five wrong tries, then even the right code is refused until a new one is asked for. 20 guesses at once get exactly 5 tries. An expired code is refused. Asking again replaces the code and its tries. The code must be six digits. Both routes need a login. A verified account gets 409 on asking again.
+  - Asking for codes is limited to 3 per 10 minutes per user (`api/test/ratelimit.test.ts`).
+  - The demo sender prints the code in the log with "verifies nothing".
+- `npm run seed -- --rush --opens-in <seconds>` against a throwaway local database (port 27018): the journey had `rush: true` and `opensAt` 120 s after seeding. Without `--rush` the script refuses.
 
-Done, not verified: `seed -- --rush --opens-in <s>` and k6 scenario Q signing verified tokens (not run).
+Done, not verified:
+- k6 scenario Q now signs tokens with `emailVerified: true`; not run since.
+- The opener in cluster mode (it runs in the primary with the admission worker): not run.
 
-Not done (next session): MICRO_DESIGN sections 6, 7 and 10 and ARCHITECTURE keys updated to "as built"; `docs/notes/stage-5b.md`; this entry's "what it does not do" (the shuffle removes the advantage of arriving first, not of having many accounts; a demo code proves nothing).
+Not done:
+- Sending real email: needs a provider and the owner's OK (CLAUDE.md rule 7). Until then the code step is a demo that verifies nothing.
+- How long the opener's write blocks Redis for a large pre-queue: not measured.
 
-### Next: finish stage 5b docs, then stage 6
+What this does and does not do (STAGES.md asks for it):
+- The raffle removes the advantage of arriving first before the opening. It does not remove the advantage of having many accounts: each account gets its own ticket.
+- In demo mode the email code proves nothing about who the user is: nobody shows they can read the inbox, and anyone who can read the server log can verify any account.
 
-Stopped 2026-11-04 after stage 5. Nothing running; the local database is empty again.
+Evidence files: `api/test/opening.test.ts`, `api/test/otp.test.ts`, `api/test/ratelimit.test.ts`, `docs/notes/stage-5b.md`.
 
-Stage 5b comes first (added by the owner to STAGES.md on 2026-11-04, "run it as its own short session"): `opensAt` with a shuffled pre-queue (Fisher-Yates with `crypto.randomInt`), a switch that is safe against joins during the shuffle, and an email OTP before joining, in demo mode (code in the server log) unless the owner approves an email provider. Its plan still needs the owner's go-ahead. Stage 7 also gained a waitlist cap per class (25% of seats, atomic conditional count).
+Decisions changed (with the owner's OK):
+- Email code once per account, not on every queue join (owner, 2026-12-07).
 
-MICRO_DESIGN.md has the owner's design for both: section 6, "Timed opening (stage 5b)", and section 8, "Waitlist cap (stage 7)" (committed 2026-11-04, after a first save failed).
+For the owner to confirm (MICRO_DESIGN sections 6, 7 and 10, "as built"):
+- The shuffle runs in Node, not inside the Lua script (Lua in Redis has only `math.random`); only the write is a script.
+- The shuffled block gets places -n to -1 and the arrival counter keeps counting from 1, instead of moving the counter past the block.
+- No phase flag: the opening time, read from Redis's clock by every script, is the switch.
+- The verified flag is carried in the token (no database read on join); a token made before verifying must be swapped for the new one.
+- The code is stored as HMAC-SHA256 keyed with `JWT_SECRET`; 10 minutes, 5 tries, 3 codes per 10 minutes per user. Policy choices, not measurements.
+- The demo log line holds the email and the code (an exception to "never log secrets", on purpose).
+
+Open problems:
+- Jest prints "a worker process has failed to exit gracefully" at the end of the full run. It was there before this stage (seen in the first run of the session); the tests pass.
+- `opensAt` is kept in each process's memory for up to 5 s, so changing it after people joined can make processes disagree for a moment. Nobody is lost or doubled, but it is meant to be set once.
+
+### Next: stage 6
+
+Stopped 2026-12-07 after stage 5b. Nothing running.
 
 Stage 6 plan put to the owner, waiting for the go-ahead:
 - `web/` with React, Vite and TypeScript (on the decisions list), plain CSS, no UI library; Vite passes `/api` to the API in development.
 - Screens: register and login; train list and seat map (coaches sorted by number, see stage 3 open problems); queue screen (place, check-in every 3 to 5 s with jitter, wait and retry on 429 `claim_busy`); hold countdown; Razorpay Checkout and confirmation; my bookings with cancel.
+- From stage 5b: an email-code screen after register (say plainly that in demo mode the code is in the server log), swap in the token the verify route returns; queue screen states `pre_queue` (countdown to opening), `opening` and the 403 `email_not_verified`.
 - Component tests for the seat map and the countdown. End-to-end browser test skipped unless the owner asks (big download).
 - Done when the owner books from the browser in test mode, payment included (stage 4 skipped it). Pay with Razorpay's test card, not the UPI test ID.
 
@@ -209,5 +245,5 @@ Open questions for the owner:
 
 Before starting:
 - Turn off IPv6 on "Ethernet 2" in an admin terminal (`Disable-NetAdapterBinding -Name 'Ethernet 2' -ComponentID ms_tcpip6`), else npm installs and Razorpay calls fail at random (stage 4 open problems). On 2026-11-04 it was still on.
-- Start in a fresh session: CLAUDE.md asks for one stage per session, and this one ran stages 4 and 5.
-- To run things: `npm.cmd run db:local`, `npm.cmd run seed -- --rush` for a queue journey, Memurai runs as a Windows service.
+- Start in a fresh session: CLAUDE.md asks for one stage per session.
+- To run things: `npm.cmd run db:local`, `npm.cmd run seed -- --rush` for a queue journey (add `--opens-in 120` for a timed opening), Memurai runs as a Windows service. Queue joins need a verified email: ask for a code, read it in the API's log, verify.
