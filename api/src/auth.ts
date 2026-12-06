@@ -6,8 +6,15 @@ import { HttpError } from './http';
 const TOKEN_TTL = '1h';
 const HEX_ID = /^[0-9a-f]{24}$/i;
 
-export function signToken(userId: ObjectId, secret: string): string {
-  return sign({}, secret, { algorithm: 'HS256', subject: userId.toHexString(), expiresIn: TOKEN_TTL });
+// emailVerified goes in the token so the queue can check it without a
+// database read. A token made before verifying keeps saying false until the
+// page swaps in the one the verify route returns (or the user logs in again).
+export function signToken(userId: ObjectId, secret: string, emailVerified = false): string {
+  return sign(emailVerified ? { emailVerified: true } : {}, secret, {
+    algorithm: 'HS256',
+    subject: userId.toHexString(),
+    expiresIn: TOKEN_TTL,
+  });
 }
 
 export function requireAuth(secret: string): RequestHandler {
@@ -25,6 +32,7 @@ export function requireAuth(secret: string): RequestHandler {
     if (typeof payload === 'string' || !payload.sub || !HEX_ID.test(payload.sub)) throw new HttpError(401, 'unauthorized');
 
     res.locals.userId = new ObjectId(payload.sub);
+    res.locals.emailVerified = payload.emailVerified === true;
     next();
   };
 }

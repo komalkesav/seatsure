@@ -35,6 +35,7 @@ return {taken, wait}
 export const RULES = {
   ip: { capacity: 60, perSecond: 30 }, // per address, every request: only stops floods
   auth: { capacity: 10, perSecond: 10 / 60 }, // per address: bcrypt makes each try expensive
+  otpSend: { capacity: 3, perSecond: 3 / 600 }, // per user: 3 codes per 10 minutes; a real provider charges per email
   queueJoin: { capacity: 5, perSecond: 5 / 60 }, // per user
   queueStatus: { capacity: 5, perSecond: 1 }, // per user: the page asks every 3 to 5 s
   booking: { capacity: 5, perSecond: 1 }, // per user

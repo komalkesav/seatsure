@@ -13,12 +13,14 @@ import { collections, ensureIndexes } from '../src/db';
 import { queueDeps, type QueueDeps } from '../src/queue';
 import { createRedis, redisKeys, type RedisKeys } from '../src/redis';
 import { FakeGateway } from './fake-gateway';
+import { FakeOtpSender } from './fake-otp';
 
 export interface TestContext {
   db: Db;
   config: Config;
   server: Server;
   gateway: FakeGateway;
+  otp: FakeOtpSender;
   redis: Redis;
   keys: RedisKeys;
   queue: QueueDeps;
@@ -83,7 +85,8 @@ export async function startTestApp(name: string, opts: TestAppOptions = {}): Pro
   const keys = redisKeys(config.REDIS_PREFIX);
   const queue = queueDeps(db, redis, keys);
   const gateway = new FakeGateway();
-  const server = createApp({ db, config, logger, gateway, redis, keys, queue }).listen(0, '127.0.0.1');
+  const otp = new FakeOtpSender();
+  const server = createApp({ db, config, logger, gateway, otpSender: otp, redis, keys, queue }).listen(0, '127.0.0.1');
   await once(server, 'listening');
 
   return {
@@ -91,6 +94,7 @@ export async function startTestApp(name: string, opts: TestAppOptions = {}): Pro
     config,
     server,
     gateway,
+    otp,
     redis,
     keys,
     queue,
@@ -119,8 +123,10 @@ export function book(t: TestContext, userId: ObjectId, journeyId: ObjectId, key:
     .send({ journeyId: journeyId.toHexString(), class: 'SL' });
 }
 
-export function asUser(t: TestContext, userId: ObjectId) {
-  const auth = `Bearer ${signToken(userId, t.config.JWT_SECRET)}`;
+// The token says the email is verified unless asked otherwise: joining a queue
+// needs that (stage 5b), and most tests are about something else.
+export function asUser(t: TestContext, userId: ObjectId, { verified = true } = {}) {
+  const auth = `Bearer ${signToken(userId, t.config.JWT_SECRET, verified)}`;
   return {
     get: (path: string) => request(t.server).get(path).set('Authorization', auth),
     post: (path: string) => request(t.server).post(path).set('Authorization', auth),

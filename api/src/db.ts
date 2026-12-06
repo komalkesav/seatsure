@@ -8,6 +8,8 @@ export interface UserDoc {
   email: string;
   passwordHash: string;
   createdAt: Date;
+  emailVerifiedAt?: Date;
+  otp?: { hash: string; expiresAt: Date; tries: number };
 }
 
 export interface FareClass {
@@ -26,6 +28,7 @@ export interface JourneyDoc {
   classes: FareClass[];
   rush: boolean; // waiting queue on or off (stage 5)
   seq: number; // orders live seat updates (stage 7)
+  opensAt?: Date; // rush journeys: joins before this go to the shuffled pre-queue (stage 5b)
 }
 
 export interface SeatDoc {

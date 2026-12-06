@@ -7,6 +7,7 @@ import type { Logger } from 'pino';
 import { requireAuth } from './auth';
 import type { Config } from './config';
 import { errorHandler } from './http';
+import { demoSender, type OtpSender } from './otp';
 import type { PaymentGateway } from './payments/gateway';
 import type { QueueDeps } from './queue';
 import { byIp, rateLimit, type Limits } from './ratelimit';
@@ -22,6 +23,7 @@ export interface AppDeps {
   config: Config;
   logger: Logger;
   gateway?: PaymentGateway; // absent when the Razorpay keys are not set
+  otpSender?: OtpSender; // the demo sender unless a test passes one
   redis: Redis;
   keys: RedisKeys;
   queue: QueueDeps;
@@ -58,7 +60,7 @@ function requestLog(logger: Logger): RequestHandler {
   };
 }
 
-export function createApp({ db, config, logger, gateway, redis, keys, queue }: AppDeps): Express {
+export function createApp({ db, config, logger, gateway, otpSender, redis, keys, queue }: AppDeps): Express {
   const app = express();
   app.set('trust proxy', trustProxy(config.TRUST_PROXY));
   const limits: Limits = { redis, keys, enabled: config.RATE_LIMITS === 'on' };
@@ -75,7 +77,8 @@ export function createApp({ db, config, logger, gateway, redis, keys, queue }: A
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
   });
-  app.use('/api/auth', rateLimit(limits, 'auth', byIp, 'open'), authRoutes(db, config.JWT_SECRET));
+  const sender = otpSender ?? demoSender(logger);
+  app.use('/api/auth', rateLimit(limits, 'auth', byIp, 'open'), authRoutes({ db, secret: config.JWT_SECRET, limits, sender }));
   app.use('/api/journeys/:id/queue', auth, queueRoutes(queue, limits, logger));
   app.use('/api/journeys', journeyRoutes(db));
   app.use('/api/bookings', auth, bookingRoutes({ db, config, gateway, queue, limits, logger }));

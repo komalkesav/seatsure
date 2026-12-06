@@ -25,6 +25,8 @@ export function redisKeys(prefix: string) {
     bucket: (rule: string, id: string) => `${prefix}rl:${rule}:${id}`,
     soldOut: (j: string, cls: string) => `${prefix}soldout:${j}:${cls}`,
     claims: (j: string) => `${prefix}claims:${j}:`, // + a second of Redis's clock
+    preQueue: (j: string) => `${prefix}prequeue:${j}`, // set: users who joined before opensAt
+    preQueues: () => `${prefix}prequeues`, // journeys with a pre-queue still to open
   };
 }
 
@@ -41,11 +43,14 @@ export class LuaScript {
   }
 
   async run(redis: Redis, keys: string[], args: (string | number)[]): Promise<unknown> {
+    // One array, not spread into the call: opening a pre-queue passes every
+    // user in it, and a spread of that many arguments can overflow the stack.
+    const all = [...keys, ...args.map(String)];
     try {
-      return await redis.evalsha(this.sha, keys.length, ...keys, ...args);
+      return await redis.evalsha(this.sha, keys.length, all);
     } catch (err) {
       if (!(err instanceof Error) || !err.message.startsWith('NOSCRIPT')) throw err;
-      return redis.eval(this.lua, keys.length, ...keys, ...args);
+      return redis.eval(this.lua, keys.length, all);
     }
   }
 }

@@ -12,6 +12,7 @@ const journeyView = (j: JourneyDoc) => ({
   departure: j.departure,
   classes: j.classes,
   rush: j.rush,
+  opensAt: j.opensAt ?? null, // a rush journey with a timed opening (stage 5b)
 });
 
 export function journeyRoutes(db: Db): Router {

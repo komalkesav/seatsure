@@ -64,7 +64,7 @@ const header = encoding.b64encode(JSON.stringify({ alg: 'HS256', typ: 'JWT' }), 
 
 function tokenFor(userId) {
   const now = Math.floor(Date.now() / 1000);
-  const body = encoding.b64encode(JSON.stringify({ sub: userId, iat: now, exp: now + 3600 }), 'rawurl');
+  const body = encoding.b64encode(JSON.stringify({ sub: userId, emailVerified: true, iat: now, exp: now + 3600 }), 'rawurl');
   const signature = crypto.hmac('sha256', JWT_SECRET, `${header}.${body}`, 'base64rawurl');
   return `${header}.${body}.${signature}`;
 }

@@ -47,6 +47,26 @@ describe('rate limits (MICRO_DESIGN section 7)', () => {
     }
   });
 
+  test('asking for email codes is limited per user', async () => {
+    // A fresh app: the login test above used up this address's auth allowance.
+    const own = await startTestApp('ratelimit_otp', { redis: true, rateLimits: 'on' });
+    try {
+      const tokenFor = async (email: string) =>
+        (await request(own.server).post('/api/auth/register').send({ email, password: 'correct horse battery' })).body.token as string;
+      const ask = (token: string) => request(own.server).post('/api/auth/otp').set('Authorization', `Bearer ${token}`);
+
+      const alice = await tokenFor('alice@example.com');
+      const statuses: number[] = [];
+      for (let i = 0; i < 4; i++) statuses.push((await ask(alice)).status);
+      // A burst of 3 codes; a real email provider would charge for each.
+      expect(statuses).toEqual([202, 202, 202, 429]);
+
+      expect((await ask(await tokenFor('bob@example.com'))).status).toBe(202);
+    } finally {
+      await own.close();
+    }
+  });
+
   test('booking is limited per user: one user is held back, another is not', async () => {
     const j = await seedJourney(t.db, { coaches: 1, seatsPerCoach: 10 });
     const [alice, bob] = newUsers(2);

@@ -11,7 +11,7 @@ Update this at the end of every stage. A feature goes under "verified" only when
 | 3 | Core on MongoDB | Done and accepted by the owner (2026-11-03). The 200,000-in-60-s rush moved to stage 8 (RESULTS-stage3.md) |
 | 4 | Razorpay payment | Closed by the owner (2026-11-04) without the real test-mode payment; tests pass, real test orders created |
 | 5 | Queue, rate limits, bot blocking | Done and verified (2026-11-04): claims held at the configured rate with the claim limit (RESULTS-stage5.md) |
-| 5b | Fairer opening (shuffled pre-queue) and verified accounts (email OTP, demo mode) | Not started (added by the owner, 2026-11-04) |
+| 5b | Fairer opening (shuffled pre-queue) and verified accounts (email OTP, demo mode) | Code and tests done (2026-12-07); docs and stage notes not written yet |
 | 6 | Frontend | Not started |
 | 7 | Live updates and waitlist | Not started |
 | 8 | Full-stack load test and report | Not started |
@@ -178,7 +178,19 @@ Open problems:
 - With Redis down, the API logs a "redis error" line on each reconnect attempt and an "admission round failed" line each second.
 - k6 dropped 322 of 1,500 users in q1 for lack of ready virtual users; q2 pre-allocated 1,500 and dropped none.
 
-### Next: stage 5b, then stage 6
+### Stage 5b (2026-12-07, stopped early: usage limit)
+
+Owner's go-ahead 2026-12-07: the code is checked once per account (not on every join), demo mode only.
+
+Done and verified (75 tests, 3 runs in a row against Memurai after the last change; typecheck and lint clean; the 19 new tests were seen failing against stubs first):
+- Timed opening (`api/src/queue.ts`, `api/test/opening.test.ts`): before `opensAt` (Redis's clock) a join goes into a pre-queue set; one join per user however often pressed. At opening the admission loop reads the set, sorts it, shuffles it (Fisher-Yates, `crypto.randomInt`) and one Lua script writes places -n..-1 and deletes the set, only if the set is exactly what was shuffled. Later arrivals count up from 1, so they are behind. Nobody is admitted while the pre-queue exists. Tests: every pre-queue user gets one place; later arrivals behind in arrival order; known order with a fixed source; 60,000 shuffles of three items come up evenly; joins between the read and the write, and racing the opener, are neither lost nor doubled; the write refuses a missing, extra, foreign or repeated user; the worker opens it and then admits.
+- Email code (`api/src/otp.ts`, `api/src/routes/auth.ts`, `api/test/otp.test.ts`): `POST /api/auth/otp` and `/api/auth/otp/verify`; 6 digits, HMAC-SHA256 with the server secret stored, 10 minutes, 5 tries taken atomically (20 guesses at once get 5), one code per user, 3 codes per 10 minutes per user. The token carries `emailVerified`; queue join without it is 403 `email_not_verified`. Demo sender prints the code with "verifies nothing".
+
+Done, not verified: `seed -- --rush --opens-in <s>` and k6 scenario Q signing verified tokens (not run).
+
+Not done (next session): MICRO_DESIGN sections 6, 7 and 10 and ARCHITECTURE keys updated to "as built"; `docs/notes/stage-5b.md`; this entry's "what it does not do" (the shuffle removes the advantage of arriving first, not of having many accounts; a demo code proves nothing).
+
+### Next: finish stage 5b docs, then stage 6
 
 Stopped 2026-11-04 after stage 5. Nothing running; the local database is empty again.
 

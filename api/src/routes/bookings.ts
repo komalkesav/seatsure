@@ -62,9 +62,10 @@ export function bookingRoutes({ db, config, gateway, queue, limits, logger }: Bo
     // Turned away from Redis before MongoDB is touched (PERFORMANCE rule 1):
     // in a rush only admitted users get through, and right after a sold-out
     // answer the next ones get the same answer without a claim.
-    const rush = await queue.isRush(body.journeyId);
-    if (rush) {
-      const status = await orUnavailable(queueStatus(queue, journeyId, userId.toHexString(), false), logger);
+    const journey = await queue.journey(body.journeyId);
+    const rush = journey?.rush === true;
+    if (journey && rush) {
+      const status = await orUnavailable(queueStatus(queue, journeyId, userId.toHexString(), false, journey.opensAt), logger);
       if (status.state !== 'admitted') {
         res.status(403).json({ error: 'not_admitted', queue: status });
         return;
