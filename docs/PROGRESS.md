@@ -240,8 +240,11 @@ Stage 6 plan put to the owner, waiting for the go-ahead:
 - Component tests for the seat map and the countdown. End-to-end browser test skipped unless the owner asks (big download).
 - Done when the owner books from the browser in test mode, payment included (stage 4 skipped it). Pay with Razorpay's test card, not the UPI test ID.
 
+Decided by the owner:
+- Test runner for the web code: Vitest (owner, 2026-12-08), not Jest. Jest stays for the API.
+
 Open questions for the owner:
-- Test runner for the web code: Vitest (fits Vite, not on the decisions list) or Jest (on the list). Testing Library and jsdom are needed either way, and are not on the list.
+- Testing Library and jsdom (for the component tests) are not on the decisions list either; ask before adding them.
 
 Before starting:
 - Turn off IPv6 on "Ethernet 2" in an admin terminal (`Disable-NetAdapterBinding -Name 'Ethernet 2' -ComponentID ms_tcpip6`), else npm installs and Razorpay calls fail at random (stage 4 open problems). On 2026-11-04 it was still on.
