@@ -1,0 +1,332 @@
+/* Plain CSS, no UI library (STAGES.md, stage 6). */
+:root {
+  --ink: #1d2330;
+  --muted: #5b6472;
+  --line: #d6dae1;
+  --bg: #f6f7f9;
+  --card: #fff;
+  --accent: #1f5fbf;
+  --free: #2e8b57;
+  --held: #d48a00;
+  --booked: #8a93a3;
+  --error: #b42318;
+  --ok: #1e7b45;
+  font: 16px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+a {
+  color: var(--accent);
+}
+
+h1 {
+  font-size: 1.6rem;
+  margin: 0.5rem 0;
+}
+
+h2 {
+  font-size: 1.2rem;
+  margin: 0;
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.6rem 1rem;
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+}
+
+.top nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+}
+
+.brand {
+  font-weight: 700;
+  font-size: 1.2rem;
+  text-decoration: none;
+  color: var(--ink);
+}
+
+.who {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.test-banner {
+  margin: 0;
+  padding: 0.3rem 1rem;
+  background: #fff7e0;
+  border-bottom: 1px solid #f0dca0;
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+.narrow {
+  max-width: 480px;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  margin: 1rem 0;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.8rem;
+}
+
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+input {
+  font: inherit;
+  padding: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+button,
+.button {
+  font: inherit;
+  padding: 0.55rem 1.1rem;
+  border: none;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-block;
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+button.secondary {
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+
+button.link {
+  background: none;
+  color: var(--accent);
+  padding: 0;
+  text-decoration: underline;
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.error {
+  color: var(--error);
+}
+
+.success {
+  color: var(--ok);
+}
+
+.warning,
+.notice {
+  background: #fff7e0;
+  border: 1px solid #f0dca0;
+  border-radius: 6px;
+  padding: 0.5rem 0.75rem;
+}
+
+.notice {
+  margin: 0.5rem 1rem;
+}
+
+main .notice {
+  margin: 0.5rem 0;
+}
+
+.big {
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.panel {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 1rem;
+  margin: 1rem 0;
+}
+
+.cards {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.8rem;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.9rem 1rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+a.card:hover {
+  border-color: var(--accent);
+}
+
+.badge {
+  align-self: flex-start;
+  background: #fde8e8;
+  color: #8a1c1c;
+  border-radius: 4px;
+  padding: 0 0.4rem;
+  font-size: 0.85rem;
+}
+
+.status-confirmed {
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 1rem;
+}
+
+.facts dt {
+  color: var(--muted);
+}
+
+.facts dd {
+  margin: 0;
+}
+
+.classes {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  display: flex;
+  gap: 1rem;
+}
+
+.classes label {
+  flex-direction: row;
+  align-items: center;
+}
+
+/* Seat map */
+.seat-counts {
+  display: flex;
+  gap: 1rem;
+  margin: 0.5rem 0;
+}
+
+.seat-counts span::before,
+.legend-dot {
+  content: '';
+  display: inline-block;
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 2px;
+  margin-right: 0.3rem;
+  vertical-align: -0.05rem;
+}
+
+.count-free::before {
+  background: var(--free);
+}
+
+.count-held::before {
+  background: var(--held);
+}
+
+.count-booked::before {
+  background: var(--booked);
+}
+
+.coaches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 0.8rem;
+}
+
+.coach {
+  margin: 0;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.5rem;
+}
+
+.coach figcaption {
+  font-weight: 600;
+  margin-bottom: 0.3rem;
+}
+
+.seats {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 2px;
+}
+
+.seat {
+  font-size: 0.6rem;
+  line-height: 1.5rem;
+  text-align: center;
+  border-radius: 3px;
+  color: #fff;
+}
+
+.seat.free {
+  background: var(--free);
+}
+
+/* Held seats are striped, so they differ from free ones without colour. */
+.seat.held {
+  background: repeating-linear-gradient(45deg, var(--held) 0 3px, #a86d00 3px 6px);
+}
+
+/* Booked seats are crossed through, so the map does not rely on colour alone. */
+.seat.confirmed {
+  background: var(--booked);
+  text-decoration: line-through;
+}

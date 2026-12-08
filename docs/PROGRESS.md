@@ -12,7 +12,7 @@ Update this at the end of every stage. A feature goes under "verified" only when
 | 4 | Razorpay payment | Closed by the owner (2026-11-04) without the real test-mode payment; tests pass, real test orders created |
 | 5 | Queue, rate limits, bot blocking | Done and verified (2026-11-04): claims held at the configured rate with the claim limit (RESULTS-stage5.md) |
 | 5b | Fairer opening (shuffled pre-queue) and verified accounts (email OTP, demo mode) | Done and verified by tests (2026-12-07); the email code is a demo that verifies nothing |
-| 6 | Frontend | Not started |
+| 6 | Frontend | Built and tested (2026-12-08); booking from the browser seen, **payment from the browser not done** (owner: "leave it for later"), so the done-when line is not met |
 | 7 | Live updates and waitlist | Not started |
 | 8 | Full-stack load test and report | Not started |
 | 9 | CI, containers, AWS | Not started |
@@ -23,7 +23,7 @@ The SeatSure bullets on the resume, in plain words, and the evidence needed befo
 
 | Resume bullet (meaning) | True when | Evidence |
 |---|---|---|
-| A booking app for the moment bookings open, when a crowd goes for the same few seats | Stage 6 done | Working app, notes |
+| A booking app for the moment bookings open, when a crowd goes for the same few seats | Stage 6 done | Working app, notes (stage 6: register, verify, queue, book, cancel seen in the browser; a payment from the browser **not yet**) |
 | Tested a basic version first under heavy load and found it sold the same seat to many people | Already true | harness/RESULTS.md |
 | Waiting queue and bot blocking to control the rush | Stage 5 done | Stage 5 tests and runs (done): with the queue, claims held at 50 a second against 150 arriving, on the owner's laptop. Bot blocking stops floods and naive scripts only (notes, stage 5) |
 | Holding each seat while the user pays | Stage 3 and 4 done | Stage 3 tests and run |
@@ -229,24 +229,75 @@ Open problems:
 - Jest prints "a worker process has failed to exit gracefully" at the end of the full run. It was there before this stage (seen in the first run of the session); the tests pass.
 - `opensAt` is kept in each process's memory for up to 5 s, so changing it after people joined can make processes disagree for a moment. Nobody is lost or doubled, but it is meant to be set once.
 
-### Next: stage 6
+### Stage 6 (2026-12-08)
 
-Stopped 2026-12-07 after stage 5b. Nothing running.
+Owner's go-ahead 2026-12-08 for the plan below, with Testing Library, jsdom and `@vitejs/plugin-react` approved. Where it stands: built and tested. Booking from the browser works; a payment from the browser was not finished. The owner scanned Checkout's UPI QR ("invalid") and chose "leave it for later" over trying the test card. So STAGES.md's done-when line (a booking from the browser, payment included) is **not met**.
 
-Stage 6 plan put to the owner, waiting for the go-ahead:
-- `web/` with React, Vite and TypeScript (on the decisions list), plain CSS, no UI library; Vite passes `/api` to the API in development.
-- Screens: register and login; train list and seat map (coaches sorted by number, see stage 3 open problems); queue screen (place, check-in every 3 to 5 s with jitter, wait and retry on 429 `claim_busy`); hold countdown; Razorpay Checkout and confirmation; my bookings with cancel.
-- From stage 5b: an email-code screen after register (say plainly that in demo mode the code is in the server log), swap in the token the verify route returns; queue screen states `pre_queue` (countdown to opening), `opening` and the 403 `email_not_verified`.
-- Component tests for the seat map and the countdown. End-to-end browser test skipped unless the owner asks (big download).
-- Done when the owner books from the browser in test mode, payment included (stage 4 skipped it). Pay with Razorpay's test card, not the UPI test ID.
+Environment: Docker still missing (`docker --version`: not found), so mongodb-memory-server (`npm.cmd run db:local`) as before. The owner turned IPv6 off on "Ethernet 2" this session (`Enabled: False` afterwards). npm installs then worked first time, and the API reached Razorpay (`/pay` answered 200 in about 3.5 s, twice).
 
-Decided by the owner:
-- Test runner for the web code: Vitest (owner, 2026-12-08), not Jest. Jest stays for the API.
+Done and verified:
+- Web tests (`npm.cmd run test:web`, Vitest 5.1.2, Testing Library 16, jsdom 31): 19 pass. All 19 were seen failing against stubs before the code.
+  - Seat map (`web/test/SeatMap.test.tsx`): coaches in number order (S2 before S10), seats in number order, each seat's state in words, counts of free, held and booked, message when empty.
+  - Countdown (`web/test/Countdown.test.tsx`): m:ss and h:mm:ss, ticks each second, stops at 0:00, `onExpire` exactly once (also when already past), follows a new end time.
+  - Booking client (`web/test/book.test.ts`): waits `Retry-After` on 429 `claim_busy` and retries with the same idempotency key; same key after no answer; no retry on `sold_out`; stops after the last try; a new key per press.
+  - Starting payment retries on 409 `in_progress` and not on 410.
+- API tests still pass: 75 (no API code changed). `npm.cmd run typecheck` (now also `web/`) and `npm.cmd run lint` (now also `web/`) clean.
+- In the browser (Claude, built-in browser; `docs/notes/stage-6.md` has the steps and what was seen):
+  - Register, then the email-code screen; a wrong code gives "4 tries left"; the right code swaps in the verified token.
+  - Timed-opening rush train: pre-queue countdown and raffle text; check-ins 4.2 s and 4.9 s apart.
+  - Plain train: Book gives a held seat with a 10-minute countdown. Pay makes a real Razorpay test order, and Checkout opens in Test Mode with ₹755. Closing Checkout keeps the hold.
+  - Cancel works and shows in My bookings.
+  - Rush train: "number 1 in the queue", then admitted and booked by the page itself. Joining again with a live booking shows "already have a booking".
+  - At phone width (375 px) the train page has no sideways scrolling.
+- The owner, in their own browser: registered, verified with the code from the API log, booked a seat, opened Checkout, cancelled.
+- Page readiness on the production build: seat map drawn 58 to 70 ms after navigation start in 6 reloads on this laptop (loopback, seat list answered 304). Bundle 243 kB JS (76 kB gzip). Seat list 88,031 bytes uncompressed. `results/stage6/page-readiness.md` has the conditions and what it does not show.
 
-Open questions for the owner:
-- Testing Library and jsdom (for the component tests) are not on the decisions list either; ask before adding them.
+Done, not verified:
+- After a payment: `/verify` 200 shows "Booked", 202 waits for the webhook, 409 `hold_lost_refunded` explains the refund. Built, never seen, because no payment was completed. The API side is tested with the fake gateway (stage 4).
+- The hold running out on the booking page (Pay disabled, the booking re-read after 6 s): the countdown's `onExpire` is tested, the page's handling was not seen.
+- The queue page joining again after `not_in_queue`, and waiting on 503 or 429: built, not seen.
+- The clock correction from the `Date` header (2 s or more): not tested.
+- Logging out on a 401 (token older than an hour): not seen.
 
-Before starting:
-- Turn off IPv6 on "Ethernet 2" in an admin terminal (`Disable-NetAdapterBinding -Name 'Ethernet 2' -ComponentID ms_tcpip6`), else npm installs and Razorpay calls fail at random (stage 4 open problems). On 2026-11-04 it was still on.
-- Start in a fresh session: CLAUDE.md asks for one stage per session.
-- To run things: `npm.cmd run db:local`, `npm.cmd run seed -- --rush` for a queue journey (add `--opens-in 120` for a timed opening), Memurai runs as a Windows service. Queue joins need a verified email: ask for a code, read it in the API's log, verify.
+Not done:
+- **A payment from the browser** (the done-when line). Steps in `docs/notes/stage-6.md`, "Still to do": in Checkout choose Cards, not the UPI QR.
+- End-to-end browser test: not asked for.
+- Cancelling a paid booking (needs a refund): stage 7, as in the API.
+- Live seat updates: stage 7. The map has a Refresh link.
+
+Evidence files: `web/test/*.test.ts(x)`, `results/stage6/page-readiness.md`, `docs/notes/stage-6.md`.
+
+Decisions changed (with the owner's OK):
+- Vitest for the web tests, Jest stays for the API (owner, 2026-12-08).
+- New dev dependencies in `web/`: `@testing-library/react`, `jsdom`, `@vitejs/plugin-react` (owner, 2026-12-08). Also `@testing-library/dom`, which `@testing-library/react` needs installed beside it; please confirm it falls under "Testing Library".
+- Runtime dependencies `react` and `react-dom`, dev `vite`, `vitest`, `@types/react`, `@types/react-dom`: React with Vite is on the decisions list.
+
+For the owner to confirm:
+- No router package: a hash router in `web/src/router.ts` (six screens).
+- No seat picking: the map shows availability; the API gives the next free seat.
+- On a rush train the page books the chosen class as soon as the user is let in.
+- Token and email in `localStorage` (survives a reload; readable by any script on the page, so no third-party script except Razorpay's at payment).
+- The page shifts its countdowns by the server's `Date` header when the clocks differ by 2 s or more.
+- No CORS: Vite (development) and Nginx (stage 9) serve the page and `/api` from one origin.
+- Lint now covers `web/` (`web/` removed from the ESLint ignore list); root scripts `web`, `test:web`, and `typecheck` also runs `tsc -p web`.
+
+Open problems:
+- The owner waited for an email that never comes in demo mode. After "Send the code" the page now says where the code is.
+- Checkout's UPI QR can't be paid from a real UPI app in test mode. The booking page now says to choose Cards. Checkout also asks for a mobile number, and Razorpay's docs don't say which one to use in test mode.
+- Hidden tabs: browsers slow timers in background tabs. If check-ins come less often than every 30 s, the place is given up. Not tested.
+- The seat list is 88 KB uncompressed per page load; under a rush that matters (stage 7 deltas, stage 9 Nginx compression).
+- In development React's StrictMode doubles each first request in the API log; the production build doesn't.
+
+### Next: stage 6, payment step, then stage 7
+
+Stopped 2026-12-08. Left running in the owner's Terminal panel: `npm.cmd run db:local`, `npm.cmd run api`, `npm.cmd run web`. Stop them with Ctrl+C; the database is thrown away on stop.
+
+To finish stage 6's done-when line, when the owner wants:
+- `npm.cmd run db:local`, `npm.cmd run seed`, `npm.cmd run api`, `npm.cmd run web`, then open http://127.0.0.1:5173.
+- Create an account, then verify with the code from the API log.
+- Book the train without the Rush badge and press Pay. In Checkout choose Cards, use `4100 2800 0000 1007`, any future expiry and any CVV, then Success on the mock bank page.
+- Write what was seen into `docs/notes/stage-6.md` and move the item above to "Done and verified".
+
+Then stage 7 (live updates and waitlist), in a fresh session (CLAUDE.md: one stage per session).
+
+To run things: `npm.cmd run db:local`, `npm.cmd run seed -- --rush` for a queue journey (add `--opens-in 120` for a timed opening), Memurai runs as a Windows service. Queue joins need a verified email: ask for a code, read it in the API's log, verify. IPv6 on "Ethernet 2" was turned off on 2026-12-08; if npm or Razorpay calls fail at random again, check it first.

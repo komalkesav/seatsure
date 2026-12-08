@@ -4,12 +4,15 @@
   "private": true,
   "description": "Train ticket booking for the moment bookings open, when a crowd goes for the same few seats",
   "workspaces": [
-    "api"
+    "api",
+    "web"
   ],
   "scripts": {
     "api": "npm start -w api",
+    "web": "npm run dev -w web",
     "test": "npm test -w api",
-    "typecheck": "tsc -p .",
+    "test:web": "npm test -w web",
+    "typecheck": "tsc -p . && tsc -p web",
     "lint": "eslint .",
     "db:local": "tsx scripts/local-db.ts",
     "seed": "tsx --env-file-if-exists=.env scripts/seed.ts",
