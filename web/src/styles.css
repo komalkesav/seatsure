@@ -330,3 +330,19 @@ a.card:hover {
   background: var(--booked);
   text-decoration: line-through;
 }
+
+/* Stage 7: live seat map and waitlist. */
+.live {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.live.on::before {
+  content: '● ';
+  color: var(--ok);
+}
+
+.notice.promoted {
+  background: #e7f5ec;
+  border-color: #a9d8b8;
+}

@@ -1,12 +1,12 @@
 import { ObjectId, type Db, type Document, type Filter } from 'mongodb';
 import { collections, type BookingDoc, type SeatDoc } from './db';
 import { isDuplicateKey } from './http';
+import { refundOnce } from './payment';
+import type { PaymentGateway } from './payments/gateway';
+import { FIRST_FREE_HINT, HOLD_RAN_OUT, holdFor } from './seats';
+import { giveUpSeat, type GiveUpOutcome } from './waitlist';
 
-const FREE = { status: 'free', heldBy: null, bookingId: null, holdExpiresAt: null, payStarted: false } as const;
-
-// "This hold has run out", judged by the database's clock, so API servers
-// whose clocks drift apart still agree.
-export const HOLD_RAN_OUT = { $expr: { $lte: ['$holdExpiresAt', '$$NOW'] } };
+export { HOLD_RAN_OUT };
 
 // The claim looks in two places, each with the index it must use. The hints
 // matter: MongoDB caches the plan it picks for a query shape, and the first
@@ -15,7 +15,7 @@ export const HOLD_RAN_OUT = { $expr: { $lte: ['$holdExpiresAt', '$$NOW'] } };
 export function claimSteps(journeyId: ObjectId, cls: string): { filter: Filter<SeatDoc>; hint: Document }[] {
   return [
     // The first free seat in order: the index has it as its first entry.
-    { filter: { journeyId, class: cls, status: 'free' }, hint: { journeyId: 1, class: 1, status: 1, coach: 1, number: 1 } },
+    { filter: { journeyId, class: cls, status: 'free' }, hint: FIRST_FREE_HINT },
     // Only when none is free, a hold that has run out (usually none: the sweeper frees them).
     { filter: { journeyId, class: cls, status: 'held', ...HOLD_RAN_OUT }, hint: { status: 1, holdExpiresAt: 1 } },
   ];
@@ -70,19 +70,12 @@ export async function createBooking(db: Db, input: CreateInput): Promise<CreateO
 
   // 2. Claim a seat. Each step is one atomic update, so two requests can never
   //    both take a seat. "before" tells us whether we took over a run-out hold.
-  const hold = [
-    {
-      $set: {
-        status: 'held',
-        heldBy: userId,
-        bookingId: booking._id,
-        payStarted: false,
-        holdExpiresAt: { $dateAdd: { startDate: '$$NOW', unit: 'second', amount: holdSeconds } },
-      },
-    },
-  ];
+  //    While anyone waits for this class, a run-out hold is theirs: the sweeper
+  //    gives it to the next in line (I7), so only free seats are looked at.
+  const hold = holdFor(userId, booking._id, holdSeconds);
+  const steps = claimSteps(journeyId, cls);
   let before: SeatDoc | null = null;
-  for (const { filter, hint } of claimSteps(journeyId, cls)) {
+  for (const { filter, hint } of fare.waiting > 0 ? steps.slice(0, 1) : steps) {
     before = await seats.findOneAndUpdate(filter, hold, { sort: { coach: 1, number: 1 }, returnDocument: 'before', hint });
     if (before) break;
   }
@@ -120,36 +113,80 @@ export async function expireBooking(db: Db, bookingId: ObjectId): Promise<void> 
   await collections(db).bookings.updateOne({ _id: bookingId, status: 'pending_payment' }, { $set: { status: 'expired', active: false } });
 }
 
-// Every path that frees a seat goes through here.
-// Stage 7: promote the waitlist here, so the seat never shows as free while someone waits (I7).
-export async function releaseSeat(db: Db, filter: Filter<SeatDoc>): Promise<boolean> {
-  const result = await collections(db).seats.updateOne(filter, { $set: FREE });
-  return result.modifiedCount === 1;
-}
-
 export type CancelOutcome =
-  | { kind: 'cancelled'; booking: BookingDoc }
+  | { kind: 'cancelled'; booking: BookingDoc; seat: GiveUpOutcome['kind'] } // unpaid, or paid and refunded
+  | { kind: 'refund_pending'; booking: BookingDoc; seat: GiveUpOutcome['kind']; error: unknown }
   | { kind: 'not_cancellable'; booking: BookingDoc }
+  | { kind: 'payments_not_configured' }
   | { kind: 'not_found' };
 
-export async function cancelBooking(db: Db, userId: ObjectId, bookingId: ObjectId): Promise<CancelOutcome> {
-  const { bookings } = collections(db);
-  const booking = await bookings.findOne({ _id: bookingId, userId });
+// holdSeconds: the hold a waiting user gets if the seat goes to them.
+export async function cancelBooking(
+  db: Db,
+  gateway: PaymentGateway | undefined,
+  input: { userId: ObjectId; bookingId: ObjectId; holdSeconds: number },
+): Promise<CancelOutcome> {
+  const booking = await collections(db).bookings.findOne({ _id: input.bookingId, userId: input.userId });
   if (!booking) return { kind: 'not_found' };
-  // A confirmed booking needs a refund first; that comes with payments (stages 4 and 7).
-  if (booking.status !== 'pending_payment') return { kind: 'not_cancellable', booking };
+  if (booking.status === 'pending_payment') return cancelUnpaid(db, booking, input.holdSeconds);
+  // A cancelled booking that still has its payment id is owed a refund: an
+  // earlier cancel moved the seat on but could not reach Razorpay.
+  if (booking.status === 'confirmed' || (booking.status === 'cancelled' && booking.razorpayPaymentId)) {
+    if (!gateway) return { kind: 'payments_not_configured' };
+    return cancelPaid(db, gateway, booking, input.holdSeconds);
+  }
+  return { kind: 'not_cancellable', booking };
+}
 
-  // Seat first, so it is back on sale at once. If the process dies before the
-  // booking write, the sweeper finds a pending booking with no seat and closes it.
-  await releaseSeat(db, { bookingId, status: 'held' });
+async function giveUpSeatOf(db: Db, booking: BookingDoc, status: 'held' | 'confirmed', holdSeconds: number): Promise<GiveUpOutcome['kind']> {
+  const seat = await collections(db).seats.findOne({ bookingId: booking._id, status }, { projection: { journeyId: 1, class: 1 } });
+  if (!seat) return 'unchanged';
+  return (await giveUpSeat(db, seat, { bookingId: booking._id, status }, holdSeconds)).kind;
+}
+
+async function cancelUnpaid(db: Db, booking: BookingDoc, holdSeconds: number): Promise<CancelOutcome> {
+  const { bookings } = collections(db);
+  // Seat first, so it moves on at once. If the process dies before the booking
+  // write, the sweeper finds a pending booking with no seat and closes it.
+  const seat = await giveUpSeatOf(db, booking, 'held', holdSeconds);
   const cancelled = await bookings.findOneAndUpdate(
-    { _id: bookingId, status: 'pending_payment' },
+    { _id: booking._id, status: 'pending_payment' },
     { $set: { status: 'cancelled', active: false } },
     { returnDocument: 'after' },
   );
-  if (cancelled) return { kind: 'cancelled', booking: cancelled };
+  if (cancelled) return { kind: 'cancelled', booking: cancelled, seat };
   // The hold ran out and was closed in the meantime.
-  return { kind: 'not_cancellable', booking: (await bookings.findOne({ _id: bookingId })) ?? booking };
+  return { kind: 'not_cancellable', booking: (await bookings.findOne({ _id: booking._id })) ?? booking };
+}
+
+// A paid booking: the booking is cancelled first (only one request can do
+// that), then the seat moves on, then the money goes back, in full. The seat
+// goes before the refund so that Razorpay being down cannot keep it from the
+// next user; the refund stays owed, and cancelling again retries it.
+async function cancelPaid(db: Db, gateway: PaymentGateway, booking: BookingDoc, holdSeconds: number): Promise<CancelOutcome> {
+  const { bookings } = collections(db);
+  let current = booking;
+  if (booking.status === 'confirmed') {
+    const cancelled = await bookings.findOneAndUpdate(
+      { _id: booking._id, status: 'confirmed' },
+      { $set: { status: 'cancelled', active: false } },
+      { returnDocument: 'after' },
+    );
+    const now = cancelled ?? (await bookings.findOne({ _id: booking._id }));
+    if (now?.status !== 'cancelled') return { kind: 'not_cancellable', booking: now ?? booking };
+    current = now;
+  }
+  const paymentId = current.razorpayPaymentId;
+  if (!paymentId) throw new Error(`paid booking ${booking._id.toHexString()} has no payment id`);
+
+  const seat = await giveUpSeatOf(db, current, 'confirmed', holdSeconds);
+  try {
+    await refundOnce(gateway, { paymentId, amount: current.amount }, current._id);
+  } catch (error) {
+    return { kind: 'refund_pending', booking: current, seat, error };
+  }
+  const refunded = await bookings.findOneAndUpdate({ _id: current._id, status: 'cancelled' }, { $set: { status: 'refunded' } }, { returnDocument: 'after' });
+  return { kind: 'cancelled', booking: refunded ?? (await bookings.findOne({ _id: current._id })) ?? current, seat };
 }
 
 export function bookingView(booking: BookingDoc, seat: SeatDoc | null) {
@@ -161,6 +198,9 @@ export function bookingView(booking: BookingDoc, seat: SeatDoc | null) {
     status: booking.status,
     amount: booking.amount,
     createdAt: booking.createdAt,
+    fromWaitlist: booking.fromWaitlist === true,
+    // Cancelled after paying, and the refund has not gone through: cancelling again retries it.
+    refundDue: booking.status === 'cancelled' && Boolean(booking.razorpayPaymentId),
     seat: own && { id: own._id, coach: own.coach, number: own.number, status: own.status, holdExpiresAt: own.holdExpiresAt },
   };
 }

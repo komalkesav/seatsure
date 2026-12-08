@@ -17,22 +17,28 @@ export function signToken(userId: ObjectId, secret: string, emailVerified = fals
   });
 }
 
+// The user a token names, or null if it is not a valid token of ours. Used by
+// every HTTP route behind requireAuth and by the Socket.io handshake.
+export function userFromToken(token: unknown, secret: string): { userId: ObjectId; emailVerified: boolean } | null {
+  if (typeof token !== 'string' || !token) return null;
+  let payload: string | JwtPayload;
+  try {
+    // Pinning the algorithm stops a token that claims "none" or another algorithm.
+    payload = verify(token, secret, { algorithms: ['HS256'] });
+  } catch {
+    return null;
+  }
+  if (typeof payload === 'string' || !payload.sub || !HEX_ID.test(payload.sub)) return null;
+  return { userId: new ObjectId(payload.sub), emailVerified: payload.emailVerified === true };
+}
+
 export function requireAuth(secret: string): RequestHandler {
   return (req, res, next) => {
     const [scheme, token] = (req.get('authorization') ?? '').split(' ');
-    if (scheme !== 'Bearer' || !token) throw new HttpError(401, 'unauthorized');
-
-    let payload: string | JwtPayload;
-    try {
-      // Pinning the algorithm stops a token that claims "none" or another algorithm.
-      payload = verify(token, secret, { algorithms: ['HS256'] });
-    } catch {
-      throw new HttpError(401, 'unauthorized');
-    }
-    if (typeof payload === 'string' || !payload.sub || !HEX_ID.test(payload.sub)) throw new HttpError(401, 'unauthorized');
-
-    res.locals.userId = new ObjectId(payload.sub);
-    res.locals.emailVerified = payload.emailVerified === true;
+    const user = scheme === 'Bearer' ? userFromToken(token, secret) : null;
+    if (!user) throw new HttpError(401, 'unauthorized');
+    res.locals.userId = user.userId;
+    res.locals.emailVerified = user.emailVerified;
     next();
   };
 }

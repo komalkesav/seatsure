@@ -85,10 +85,13 @@ const MESSAGES: Record<string, string> = {
   bad_signature: 'The payment could not be checked. If money left your account, it will be refunded.',
   claim_busy: 'Many people are booking this second. Please try again.',
   not_admitted: 'Your turn in the queue ran out.',
-  email_not_verified: 'Verify your email before joining a queue.',
+  email_not_verified: 'Verify your email before joining a queue or a waitlist.',
   no_queue: 'This train has no waiting queue.',
   no_such_journey: 'No such train.',
   no_such_booking: 'No such booking.',
+  seats_available: 'A seat is free in this class right now: book it instead of joining the waitlist.',
+  not_waiting: 'You are not on the waitlist for this class.',
+  refund_pending: 'Cancelled, but the refund did not go through yet. Press "Retry refund" in a moment.',
   internal: 'Something went wrong on the server.',
 };
 

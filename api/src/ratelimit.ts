@@ -39,6 +39,7 @@ export const RULES = {
   queueJoin: { capacity: 5, perSecond: 5 / 60 }, // per user
   queueStatus: { capacity: 5, perSecond: 1 }, // per user: the page asks every 3 to 5 s
   booking: { capacity: 5, perSecond: 1 }, // per user
+  waitlistJoin: { capacity: 5, perSecond: 5 / 60 }, // per user, like the queue join (stage 7)
 } as const;
 
 export type RuleName = keyof typeof RULES;

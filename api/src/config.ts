@@ -34,6 +34,11 @@ const Env = z.object({
   // Express "trust proxy": empty trusts nobody, so X-Forwarded-For is ignored.
   // Behind Nginx on the same host: "loopback".
   TRUST_PROXY: z.string().default(''),
+  // At most this share of a class's seats can be on its waitlist (STAGES.md
+  // stage 7). 25 follows a reported IRCTC rule; it is a policy choice, not a measurement.
+  WAITLIST_CAP_PERCENT: z.coerce.number().int().min(0).max(100).default(25),
+  // Seat changes are sent to open seat maps in one batch per journey this often (MICRO_DESIGN section 9).
+  LIVE_FLUSH_MS: z.coerce.number().int().positive().default(250),
 });
 
 export type Config = z.infer<typeof Env>;

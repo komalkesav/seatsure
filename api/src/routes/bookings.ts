@@ -113,16 +113,29 @@ export function bookingRoutes({ db, config, gateway, queue, limits, logger }: Bo
     }
   });
 
+  // Unpaid: the seat goes to the next waiting user, or back on sale. Paid: the
+  // same, then a full refund (stage 7).
   router.post('/:id/cancel', async (req, res) => {
-    const out = await cancelBooking(db, currentUser(res), parseId(req.params.id));
-    if (out.kind === 'not_found') throw new HttpError(404, 'no_such_booking');
-    if (out.kind === 'not_cancellable') {
-      res.status(409).json({ error: 'not_cancellable', booking: bookingView(out.booking, null) });
-      return;
+    const out = await cancelBooking(db, gateway, { userId: currentUser(res), bookingId: parseId(req.params.id), holdSeconds: config.PAY_WINDOW_SECONDS });
+    switch (out.kind) {
+      case 'not_found':
+        throw new HttpError(404, 'no_such_booking');
+      case 'payments_not_configured':
+        throw new HttpError(503, 'payments_not_configured');
+      case 'not_cancellable':
+        res.status(409).json({ error: 'not_cancellable', booking: bookingView(out.booking, null) });
+        return;
+      case 'refund_pending':
+        // The seat has moved on; the money is still owed. Cancelling again retries.
+        logger.error({ err: out.error, bookingId: out.booking._id.toHexString() }, 'refund failed');
+        res.status(502).json({ error: 'refund_pending', booking: bookingView(out.booking, null) });
+        return;
+      case 'cancelled':
+        // A seat back on sale means "sold out" is no longer true. One given to a
+        // waiting user changes nothing for anyone else.
+        if (out.seat === 'freed') await clearSoldOut(queue, out.booking.journeyId.toHexString(), out.booking.class);
+        res.json({ booking: bookingView(out.booking, null) });
     }
-    // A seat is back on sale, so "sold out" is no longer true.
-    await clearSoldOut(queue, out.booking.journeyId.toHexString(), out.booking.class);
-    res.json({ booking: bookingView(out.booking, null) });
   });
 
   router.post('/:id/pay', async (req, res) => {

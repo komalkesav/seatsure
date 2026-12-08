@@ -1,0 +1,167 @@
+{
+  "journeySeats": 1000,
+  "bookings": [
+    {
+      "status": 201,
+      "seat": "S1 seat 1",
+      "sent": 1796744825863,
+      "answered": 1796744825902
+    },
+    {
+      "status": 201,
+      "seat": "S1 seat 2",
+      "sent": 1796744826926,
+      "answered": 1796744826955
+    },
+    {
+      "status": 201,
+      "seat": "S1 seat 3",
+      "sent": 1796744827955,
+      "answered": 1796744827988
+    },
+    {
+      "status": 201,
+      "seat": "S1 seat 4",
+      "sent": 1796744828992,
+      "answered": 1796744829037
+    },
+    {
+      "status": 201,
+      "seat": "S1 seat 5",
+      "sent": 1796744830051,
+      "answered": 1796744830068
+    },
+    {
+      "status": 201,
+      "seat": "S1 seat 6",
+      "sent": 1796744831070,
+      "answered": 1796744831106
+    },
+    {
+      "status": 201,
+      "seat": "S1 seat 7",
+      "sent": 1796744832107,
+      "answered": 1796744832154
+    },
+    {
+      "status": 201,
+      "seat": "S1 seat 8",
+      "sent": 1796744833158,
+      "answered": 1796744833204
+    },
+    {
+      "status": 201,
+      "seat": "S1 seat 9",
+      "sent": 1796744834210,
+      "answered": 1796744834253
+    },
+    {
+      "status": 201,
+      "seat": "S1 seat 10",
+      "sent": 1796744835262,
+      "answered": 1796744835315
+    },
+    {
+      "status": 401,
+      "seat": "unauthorized",
+      "sent": 1796744836320,
+      "answered": 1796744836338
+    },
+    {
+      "status": 401,
+      "seat": "unauthorized",
+      "sent": 1796744837344,
+      "answered": 1796744837363
+    },
+    {
+      "status": 401,
+      "seat": "unauthorized",
+      "sent": 1796744838367,
+      "answered": 1796744838385
+    },
+    {
+      "status": 401,
+      "seat": "unauthorized",
+      "sent": 1796744839390,
+      "answered": 1796744839409
+    },
+    {
+      "status": 401,
+      "seat": "unauthorized",
+      "sent": 1796744840412,
+      "answered": 1796744840430
+    },
+    {
+      "status": 401,
+      "seat": "unauthorized",
+      "sent": 1796744841435,
+      "answered": 1796744841454
+    },
+    {
+      "status": 401,
+      "seat": "unauthorized",
+      "sent": 1796744842466,
+      "answered": 1796744842484
+    },
+    {
+      "status": 401,
+      "seat": "unauthorized",
+      "sent": 1796744843493,
+      "answered": 1796744843511
+    },
+    {
+      "status": 401,
+      "seat": "unauthorized",
+      "sent": 1796744844513,
+      "answered": 1796744844530
+    },
+    {
+      "status": 401,
+      "seat": "unauthorized",
+      "sent": 1796744845533,
+      "answered": 1796744845551
+    }
+  ],
+  "seenInSecondTab": [
+    {
+      "t": 1796744826065,
+      "label": "S1 seat 1, held"
+    },
+    {
+      "t": 1796744827098,
+      "label": "S1 seat 2, held"
+    },
+    {
+      "t": 1796744828138,
+      "label": "S1 seat 3, held"
+    },
+    {
+      "t": 1796744829159,
+      "label": "S1 seat 4, held"
+    },
+    {
+      "t": 1796744830185,
+      "label": "S1 seat 5, held"
+    },
+    {
+      "t": 1796744831237,
+      "label": "S1 seat 6, held"
+    },
+    {
+      "t": 1796744832259,
+      "label": "S1 seat 7, held"
+    },
+    {
+      "t": 1796744833293,
+      "label": "S1 seat 8, held"
+    },
+    {
+      "t": 1796744834345,
+      "label": "S1 seat 9, held"
+    },
+    {
+      "t": 1796744835368,
+      "label": "S1 seat 10, held"
+    }
+  ]
+}

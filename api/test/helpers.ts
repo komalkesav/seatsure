@@ -10,6 +10,7 @@ import { createApp } from '../src/app';
 import { signToken } from '../src/auth';
 import type { Config } from '../src/config';
 import { collections, ensureIndexes } from '../src/db';
+import { startLive, type Live } from '../src/live';
 import { queueDeps, type QueueDeps } from '../src/queue';
 import { createRedis, redisKeys, type RedisKeys } from '../src/redis';
 import { FakeGateway } from './fake-gateway';
@@ -37,6 +38,9 @@ export interface TestAppOptions {
   redisUrl?: string;
   rateLimits?: 'on' | 'off';
   admitPerSecond?: number;
+  waitlistCapPercent?: number;
+  // Socket.io and the change streams behind it (stage 7).
+  live?: boolean;
 }
 
 export async function startTestApp(name: string, opts: TestAppOptions = {}): Promise<TestContext> {
@@ -70,6 +74,8 @@ export async function startTestApp(name: string, opts: TestAppOptions = {}): Pro
     ADMIT_PER_SECOND: opts.admitPerSecond ?? 250,
     RATE_LIMITS: opts.rateLimits ?? 'off',
     TRUST_PROXY: '',
+    WAITLIST_CAP_PERCENT: opts.waitlistCapPercent ?? 25,
+    LIVE_FLUSH_MS: 250,
   };
   const logger = pino({ level: 'silent' });
   const redis = createRedis(config.REDIS_URL);
@@ -88,6 +94,7 @@ export async function startTestApp(name: string, opts: TestAppOptions = {}): Pro
   const otp = new FakeOtpSender();
   const server = createApp({ db, config, logger, gateway, otpSender: otp, redis, keys, queue }).listen(0, '127.0.0.1');
   await once(server, 'listening');
+  const live: Live | undefined = opts.live ? startLive(server, { db, secret: config.JWT_SECRET, flushMs: config.LIVE_FLUSH_MS, logger }) : undefined;
 
   return {
     db,
@@ -101,7 +108,8 @@ export async function startTestApp(name: string, opts: TestAppOptions = {}): Pro
     logger,
     c: collections(db),
     async close() {
-      await new Promise((resolve) => server.close(resolve));
+      if (live) await live.close(); // closes the HTTP server too
+      else await new Promise((resolve) => server.close(resolve));
       await db.dropDatabase();
       await client.close();
       if (redis.status === 'ready') {

@@ -13,9 +13,47 @@ Update this at the end of every stage. A feature goes under "verified" only when
 | 5 | Queue, rate limits, bot blocking | Done and verified (2026-11-04): claims held at the configured rate with the claim limit (RESULTS-stage5.md) |
 | 5b | Fairer opening (shuffled pre-queue) and verified accounts (email OTP, demo mode) | Done and verified by tests (2026-12-07); the email code is a demo that verifies nothing |
 | 6 | Frontend | Built and tested (2026-12-08); booking from the browser seen, **payment from the browser not done** (owner: "leave it for later"), so the done-when line is not met |
-| 7 | Live updates and waitlist | Not started |
+| 7 | Live updates and waitlist | Built and tested (2026-12-08). Two-window check done; the paid cancel's refund is shown with the fake gateway only, not in Razorpay test mode (results/stage7/two-window.md) |
 | 8 | Full-stack load test and report | Not started |
 | 9 | CI, containers, AWS | Not started |
+
+## Open gaps (all stages, as of 2026-12-08)
+
+This collects in one place what is still missing or unproven, so nothing is lost between stages. The details and evidence are in each stage's log below. When a gap closes, remove it here and record the evidence in the log of the stage that closed it.
+
+Holding back a stage's done-when line:
+- **Stage 6: a payment from the browser** (owner: "leave it for later"). The steps are in `docs/notes/stage-6.md`, "Still to do": in Checkout choose Cards, not the UPI QR. Doing this also unblocks the real test-mode payment (stage 4), the after-payment page states (stage 6) and the test-mode refund for a paid cancel (stage 7: cancel that booking in the browser).
+- Stage 3: 200,000 attempts in 60 s. The owner moved it to stage 8.
+
+Payment and money:
+- Confirming from a real Razorpay webhook or Checkout callback: tested only with the fake gateway and signed test events (stage 4).
+- Refunds through the real refund API: fake gateway only (stages 4 and 7).
+- A Razorpay timeout or network error answers 500. It should answer 502 or 503 (stage 4; write the test first).
+- No reconciliation for a captured payment that nothing confirmed (stage 4).
+- If the server crashes in the middle of a paid cancel, it is repaired only when the user cancels again. The sweeper does not look for it (stage 7).
+
+Never run or never measured (most belong to stage 8):
+- `docker-compose.yml` has never been run (no Docker) (stage 3).
+- Cluster mode has never been seen working: a worker restarting, Ctrl+C shutdown, and the admission worker and opener in the primary (stages 3, 5 and 5b). Live updates start only with `API_WORKERS=1`; more processes need the Socket.io Redis adapter (stage 7).
+- k6 scenario Q has not been run since tokens started carrying `emailVerified` (stage 5b).
+- Not measured: how long the opener's Redis write takes for a large pre-queue (5b), the API's CPU per request (no profile, and only 3 workers measured, stage 3), Memurai's CPU (stage 5), and change streams and batches under a rush or with many open seat maps (stage 7).
+- `maxPoolSize` is the driver default, not sized from a measurement (stage 3).
+
+Built, but with no test or not seen in the browser:
+- API: the journey list and my bookings for a user who has bookings (stage 3), the sold-out flag after the sweeper frees a hold (stage 5), change-stream error, restart and `resync` (stage 7), the `waitlistJoin` rate rule (stage 7), and the sweeper's waitlist backstop (stage 7).
+- Web: the hold running out on the booking page, the queue page joining again and waiting on 503 or 429, the clock correction from `Date`, and logout on 401 (stage 6). Also reload on reconnect, and the waitlist's Leave, Refresh and `waitlist_full` (stage 7).
+
+Not built:
+- Sending real email needs a provider and the owner's OK. Until then the email code verifies nothing (stage 5b).
+- The waitlist place does not update live. It shows on load, with a Refresh link (stage 7).
+- End-to-end browser tests: not asked for.
+
+Security and polish (stage 7 open problems):
+- A socket stays connected after its JWT expires, because the token is checked only at connect.
+- Socket connections and `watch` messages have no rate limit.
+- "Book a seat" still shows on a sold-out class, next to the waitlist panel.
+
+For the owner to confirm: the "as built" lists under stages 5b and 7 (MICRO_DESIGN sections).
 
 ## Resume claims and what makes each one true
 
@@ -28,8 +66,8 @@ The SeatSure bullets on the resume, in plain words, and the evidence needed befo
 | Waiting queue and bot blocking to control the rush | Stage 5 done | Stage 5 tests and runs (done): with the queue, claims held at 50 a second against 150 arriving, on the owner's laptop. Bot blocking stops floods and naive scripts only (notes, stage 5) |
 | Holding each seat while the user pays | Stage 3 and 4 done | Stage 3 tests and run |
 | Confirming a booking only after payment is verified | Stage 4 done | Signature and webhook tests (done). One test-mode payment: **skipped**, so this rests on tests with a fake gateway; real test orders were created, no real payment confirmed |
-| Moving the waitlist up after a cancellation | Stage 7 done | Waitlist tests |
-| Showing live seat availability | Stage 7 done | Two-window check |
+| Moving the waitlist up after a cancellation | Stage 7 done | Waitlist tests (done, `api/test/waitlist.test.ts`) and the two-window check: Alice cancelled, Bob was offered her seat (done). Refund of a paid cancel: fake gateway only |
+| Showing live seat availability | Stage 7 done | Two-window check (done, `results/stage7/two-window.md`): on one laptop over loopback, the other tab showed a booking 106 to 202 ms after it was sent, 10 samples. Not measured under a rush or with many watchers |
 | Automatic tests on every change | Stage 9 done | Green CI run |
 | Deployment on AWS | Stage 9 done | Reachable URL |
 
@@ -288,16 +326,80 @@ Open problems:
 - The seat list is 88 KB uncompressed per page load; under a rush that matters (stage 7 deltas, stage 9 Nginx compression).
 - In development React's StrictMode doubles each first request in the API log; the production build doesn't.
 
-### Next: stage 6, payment step, then stage 7
+### Stage 7 (2026-12-08)
 
-Stopped 2026-12-08. Left running in the owner's Terminal panel: `npm.cmd run db:local`, `npm.cmd run api`, `npm.cmd run web`. Stop them with Ctrl+C; the database is thrown away on stop.
+Owner's go-ahead 2026-12-08 ("Go ahead") for the plan, which included `socket.io-client` for `web/` and four design picks: (a) seat changes read from MongoDB change streams; (b) a fresh claim takes no run-out hold while anyone waits for the class; (c) cancelling a paid booking gives the seat on first, then refunds in full; (d) on a rush train, joining the waitlist needs a verified email. Where it stands: built and tested; every done-when line is met except that the paid cancel's refund was shown with the fake gateway, not in Razorpay test mode.
 
-To finish stage 6's done-when line, when the owner wants:
-- `npm.cmd run db:local`, `npm.cmd run seed`, `npm.cmd run api`, `npm.cmd run web`, then open http://127.0.0.1:5173.
-- Create an account, then verify with the code from the API log.
-- Book the train without the Rush badge and press Pay. In Checkout choose Cards, use `4100 2800 0000 1007`, any future expiry and any CVV, then Success on the mock bank page.
-- Write what was seen into `docs/notes/stage-6.md` and move the item above to "Done and verified".
+Environment: Docker still missing (`docker --version`: not found), so mongodb-memory-server as before (tests, and `npm.cmd run db:local` for the app). Memurai 4.1.2 for Redis.
 
-Then stage 7 (live updates and waitlist), in a fresh session (CLAUDE.md: one stage per session).
+Done and verified (API 97 tests and web 29 tests; final runs listed after "Evidence files"; typecheck and lint clean):
+- Waitlist (`api/src/waitlist.ts`), 14 tests in `api/test/waitlist.test.ts`, all seen failing against stubs before the code:
+  - **I7:** one holder cancels while 100 fresh claims run on a sold-out train with 3 users waiting. A change stream recorded every seat status written during the race: none was `free`. The seat went to the first waiting user with a new booking (`fromWaitlist`) held for the pay window, the other 100 got `sold_out`, and the other two waiters kept places 1 and 2.
+  - **Cap:** 200 joins at once (`Promise.all` against one API process) for a class of 40 seats, cap 10 (25%): exactly 10 entries and 10 counted, 190 × 409 `waitlist_full` with `cap: 10`.
+  - **The cap blocks only joins:** with the waitlist full, a booking still gets `sold_out`, a cancel still promotes (and frees a place), and a rush train's queue still takes people.
+  - **Paid cancel:** refunds the full amount once (fake gateway), the booking ends `refunded`, the seat goes to the first waiting user. If the refund fails: 502 `refund_pending`, the seat has still moved on, `refundDue` shows, and cancelling again refunds once.
+  - **Run-out holds:** a fresh claim does not take a run-out hold while someone waits; the sweeper gives it to the next user, each time a hold runs out, then frees the seat when nobody is left.
+  - **Edge cases:** join only for a sold-out class and not with a live booking; one entry per user (10 joins at once by one user); leave, and join again at the back; a waiter who got a seat another way is skipped; a join racing a cancel never leaves a free seat behind a waiting user; rush train needs a verified email; a promotion cut short by a crash is put right by the sweeper.
+- Live updates (`api/src/live.ts`), 8 tests in `api/test/live.test.ts` (the first 6 seen failing against a stub; the 7th was added later and not run against one; the 8th was seen failing before its fix, see Open problems): no socket without a valid token; the seat list carries `seq` and each change comes as the next batch (held, confirmed, free); the `watch` answer gives the journey's `seq`; the sweeper's free is sent; changes inside one flush come together with `seq` never skipping; one journey's watchers get nothing from another, and `unwatch` stops batches; the `promoted` notice reaches only the promoted user; a batch whose `seq` update fails is sent with the next flush, numbered with no gap, and the other journeys in that flush still go.
+- Page (`web/src/liveSeats.ts`, `useLiveSeats.ts`, `WaitlistPanel.tsx`, `PromotionBanner.tsx`, `cancel.ts`): 9 tests in `web/test/liveSeats.test.ts` (8 of 9 seen failing against a stub; the ninth, "ignores a batch the seat list already includes", passed against the do-nothing stub by accident): apply the next batch, keep unchanged seat objects, ignore batches the list includes, reload on a gap, buffer while loading, reload when the list is older than the `watch` answer. One more seat-map test: a live batch changes one seat's label and leaves other coaches alone.
+- In the browser, two tabs as two users (`results/stage7/two-window.md`):
+  - Alice booked in her tab; the seat changed on Bob's map 112 ms after her booking request was sent (one sample).
+  - Bob joined the waitlist of the sold-out 4-seat train (cap 1) as "number 1". Alice cancelled; Bob's page showed "A seat from the waitlist is held for you … Pay within 4:54" 51 ms after her request was sent, and his map never showed the seat as free. After a reload the offer was still there; his booking page said "a seat from the waitlist".
+  - A script booked 10 seats on a 1,000-seat train, one a second: Bob's map changed 106 to 202 ms after each request was sent (median 159.5), 53 to 163 ms after its answer. Same PC clock in Node and the page; Vite dev server; loopback.
+
+Done, not verified:
+- **Refund through Razorpay test mode** for a paid cancel (STAGES.md says "test mode"): only the fake gateway. No browser payment has been made yet (stage 6), so there was no paid booking to cancel. `refundOnce` itself is the stage 4 code, also tested only with the fake gateway.
+- Change stream error, restart and `resync` to every page: built, not tested.
+- Reload on reconnect in a real browser (the logic is unit tested; the browser was never disconnected).
+- The `waitlistJoin` rate rule (5, then 5 a minute per user): configured, no test.
+- The Leave button and "Refresh" in the waitlist panel, and the `waitlist_full` message in the page: built, not seen in the browser (the API answers are tested).
+- The sweeper's backstop (`fillFreeSeats` for every class with `waiting > 0`): runs on every pass, has no test of its own.
+
+Not done:
+- Live updates with more than one API process: the live module starts only with `API_WORKERS=1` (needs the Socket.io Redis adapter and one batch sender).
+- How much the change streams and batches cost under a rush, and with many open seat maps: not measured (stage 8).
+- The waitlist place is not live: the page shows the place when it loads and has a Refresh link.
+- End-to-end browser test: not asked for.
+
+Evidence files: `api/test/waitlist.test.ts`, `api/test/live.test.ts`, `web/test/liveSeats.test.ts`, `web/test/SeatMap.test.tsx`, `results/stage7/two-window.md` (with `two-window-api-run.json` and the script `book-one-a-second.mjs`), `docs/notes/stage-7.md`.
+
+Final runs (2026-12-08, after the last change, which was the failed-flush fix): API `npm.cmd test` 97 of 97 passed in 3 full runs in a row against Memurai and mongodb-memory-server; web `npm.cmd run test:web` 29 of 29; `npm.cmd run typecheck` and `npm.cmd run lint` clean.
+
+Decisions changed (with the owner's OK):
+- New dependencies: `socket.io` in `api/` (on the decisions list), `socket.io-client` in `web/` and as an API dev dependency for the tests (owner, 2026-12-08, as part of the Socket.io decision).
+- The four picks above (owner, 2026-12-08).
+
+For the owner to confirm (MICRO_DESIGN sections 3, 7, 8 and 9, "as built"):
+- The waitlist count lives on the journey's class (`classes.$.waiting`), not in a separate counter; the class also stores its `seats`.
+- A promoted user gets the pay window (5 minutes), not the 10-minute hold.
+- Join answers 409 `seats_available` while the class has a free seat, and 409 `already_booked` for a user with a live booking on the train.
+- Joining again after leaving, or after an offer ran out unpaid, goes to the back.
+- The cap is `floor(seats × 25 / 100)`, so a class with fewer than 4 seats has no waitlist.
+- The `seq` counter is increased once per batch in MongoDB (one write per journey per batch). The seat list returns `{ seq, seats }` (stage 6: `{ seats }`) and now always reads the journey first (one more read by `_id`). The `watch` answer carries the current `seq`.
+- WebSocket only (no long-polling fallback).
+- Waitlist join rate rule: 5, then 5 a minute per user; let through when Redis fails.
+- New settings `WAITLIST_CAP_PERCENT` (25) and `LIVE_FLUSH_MS` (250), in `.env.example`.
+
+Open problems:
+- **A flaky test, fixed:** in the first of three full runs, "a hold freed by the sweeper shows as free" failed once. The test booked before it started watching, so the booking's own `held` batch could arrive after watching began. The test now watches first and waits for `held` before the sweep; `api/test/live.test.ts` then passed 8 runs in a row, and the full suite 3 runs in a row (see Final runs). The code was not changed.
+- **Found while writing this up, fixed (owner: "Yes, fix it", 2026-12-08):** a flush whose `seq` update failed dropped that batch's changes, and also the changes of every journey after it in the same flush. With `seq` not increased, no page saw a gap, so maps stayed wrong. Now the changes go back for the next flush (a newer status for the same seat wins) and the other journeys still go. The test (one failed `seq` update, two journeys in one flush) was seen failing against the old code (it timed out waiting for the batches), then passing; `api/test/live.test.ts` passed 5 runs in a row after.
+- A crash in the middle of a paid cancel (booking cancelled, seat not yet moved on) is repaired only when the user cancels again (the booking then shows "refund due"); the sweeper does not look for it.
+- A socket stays connected after its JWT expires (checked only at connect). It receives seat batches and its own notices, nothing else.
+- No rate limit on socket connections or `watch` messages.
+- Bundle: 291.63 kB JS (91.09 kB gzip), up from 243 kB (76 kB) in stage 6: `socket.io-client` plus the new components, not broken down.
+- "Book a seat" still shows on a sold-out class next to the waitlist panel; pressing it would get "sold out" from the API (not tried).
+- The seat-map redraw test passed before `Coach` was memoised too: it checks the result, not that other coaches were skipped.
+- Jest prints "Jest did not exit one second after the test run" after `live.test.ts`; it exits by itself, and `--detectOpenHandles` showed nothing.
+- The register rate limit (10 per address) stopped the timing script after 10 users; run 2 has 10 samples, not 20.
+
+### Next: stage 6 payment step, then stage 8
+
+Stopped 2026-12-08 at the end of stage 7. The Terminal tabs Claude started (database, API, web) were stopped; the local database is thrown away on stop.
+
+Still open from earlier stages, when the owner wants: stage 6's browser payment (steps in `docs/notes/stage-6.md`, "Still to do"; in Checkout choose Cards). Once a booking is paid from the browser, cancelling it there would also show the test-mode refund that stage 7 could only test with the fake gateway.
+
+Then stage 8 (full-stack load test and report), in a fresh session (CLAUDE.md: one stage per session).
+
+To try the waitlist by hand: `npm.cmd run seed -- --coaches 1 --per-coach 4` makes a 4-seat train (waitlist cap 1). Book the 4 seats with other users, join the waitlist as one more, then cancel one of the bookings.
 
 To run things: `npm.cmd run db:local`, `npm.cmd run seed -- --rush` for a queue journey (add `--opens-in 120` for a timed opening), Memurai runs as a Windows service. Queue joins need a verified email: ask for a code, read it in the API's log, verify. IPv6 on "Ethernet 2" was turned off on 2026-12-08; if npm or Razorpay calls fail at random again, check it first.

@@ -125,8 +125,10 @@ export async function confirmPayment(db: Db, gateway: PaymentGateway, p: Payment
 }
 
 // Razorpay treats a refund's receipt as an idempotency key, so a retry cannot
-// refund twice. When it refuses a retry, the payment shows whether the first went through.
-async function refundOnce(gateway: PaymentGateway, p: PaymentFacts, bookingId: ObjectId): Promise<void> {
+// refund twice. When it refuses a retry, the payment shows whether the first
+// went through. Also used when a user cancels a paid booking (stage 7): the
+// same receipt, so that refund and an I6 refund of the same payment are one.
+export async function refundOnce(gateway: PaymentGateway, p: Pick<PaymentFacts, 'paymentId' | 'amount'>, bookingId: ObjectId): Promise<void> {
   try {
     await gateway.refund(p.paymentId, {
       amount: p.amount,

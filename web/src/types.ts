@@ -7,6 +7,9 @@ export interface FareClass {
   code: string;
   name: string;
   pricePaise: number;
+  seats: number;
+  waiting: number; // on the waitlist when the journey was read
+  waitlistCap: number; // at most this many can wait (stage 7)
 }
 
 export interface Journey {
@@ -36,7 +39,24 @@ export interface Booking {
   status: BookingStatus;
   amount: number; // paise
   createdAt: string;
+  fromWaitlist: boolean;
+  refundDue: boolean; // cancelled after paying, refund not through yet: cancelling again retries it
   seat: { id: string; coach: string; number: number; status: SeatStatus; holdExpiresAt: string | null } | null;
+}
+
+// GET /api/waitlist: the user's own entries (stage 7).
+export interface WaitlistEntry {
+  journeyId: string;
+  class: string;
+  status: 'waiting' | 'done';
+  joinedAt: string;
+  position: number | null; // 1 is next, while waiting
+  // The booking a promotion made: the stored notice.
+  booking: {
+    id: string;
+    status: BookingStatus;
+    seat: { coach: string; number: number; holdExpiresAt: string | null } | null;
+  } | null;
 }
 
 // MICRO_DESIGN section 6: what the queue routes answer.

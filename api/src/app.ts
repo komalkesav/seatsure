@@ -17,6 +17,7 @@ import { bookingRoutes } from './routes/bookings';
 import { journeyRoutes } from './routes/journeys';
 import { paymentRoutes } from './routes/payments';
 import { queueRoutes } from './routes/queue';
+import { journeyWaitlistRoutes, myWaitlistRoute } from './routes/waitlist';
 
 export interface AppDeps {
   db: Db;
@@ -80,7 +81,9 @@ export function createApp({ db, config, logger, gateway, otpSender, redis, keys,
   const sender = otpSender ?? demoSender(logger);
   app.use('/api/auth', rateLimit(limits, 'auth', byIp, 'open'), authRoutes({ db, secret: config.JWT_SECRET, limits, sender }));
   app.use('/api/journeys/:id/queue', auth, queueRoutes(queue, limits, logger));
-  app.use('/api/journeys', journeyRoutes(db));
+  app.use('/api/journeys/:id/waitlist', auth, journeyWaitlistRoutes({ db, config, queue, limits }));
+  app.use('/api/waitlist', auth, myWaitlistRoute(db));
+  app.use('/api/journeys', journeyRoutes(db, config.WAITLIST_CAP_PERCENT));
   app.use('/api/bookings', auth, bookingRoutes({ db, config, gateway, queue, limits, logger }));
 
   app.use((_req, res) => {

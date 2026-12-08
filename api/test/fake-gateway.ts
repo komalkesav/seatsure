@@ -8,6 +8,7 @@ export class FakeGateway implements PaymentGateway {
   readonly orders: GatewayOrder[] = [];
   readonly payments = new Map<string, GatewayPayment>();
   readonly refunds: (GatewayRefund & { receipt: string })[] = [];
+  failRefunds = false; // true: refunds fail as if Razorpay were down
   private n = 0;
 
   async createOrder(order: { amount: number; receipt: string; notes: Record<string, string> }): Promise<GatewayOrder> {
@@ -39,6 +40,7 @@ export class FakeGateway implements PaymentGateway {
   }
 
   async refund(paymentId: string, refund: { amount: number; receipt: string; notes: Record<string, string> }): Promise<GatewayRefund> {
+    if (this.failRefunds) throw new GatewayError(503, undefined, 'Razorpay is unavailable');
     const payment = this.payments.get(paymentId);
     if (!payment) throw new GatewayError(400, 'BAD_REQUEST_ERROR', 'The id provided does not exist');
     if (payment.status !== 'captured') {

@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import type { Seat, SeatStatus } from '../types';
 
 const WORD: Record<SeatStatus, string> = { free: 'free', held: 'held', confirmed: 'booked' };
@@ -35,21 +35,33 @@ export function SeatMap({ seats }: { seats: Seat[] }) {
       </p>
       <div className="coaches">
         {coaches.map((coach) => (
-          <figure key={coach.name} className="coach" aria-label={`Coach ${coach.name}`}>
-            <figcaption>{coach.name}</figcaption>
-            <ol className="seats">
-              {coach.seats.map((s) => {
-                const label = `${s.coach} seat ${s.number}, ${WORD[s.status]}`;
-                return (
-                  <li key={s.id} className={`seat ${s.status}`} aria-label={label} title={label}>
-                    {s.number}
-                  </li>
-                );
-              })}
-            </ol>
-          </figure>
+          <Coach key={coach.name} name={coach.name} seats={coach.seats} />
         ))}
       </div>
     </div>
   );
 }
+
+// A coach redraws only when one of its seats changed. Live batches keep the
+// objects of unchanged seats (liveSeats.ts), so comparing them one by one is
+// enough, and far cheaper than redrawing a thousand seats on every batch.
+const Coach = memo(
+  function Coach({ name, seats }: { name: string; seats: Seat[] }) {
+    return (
+      <figure className="coach" aria-label={`Coach ${name}`}>
+        <figcaption>{name}</figcaption>
+        <ol className="seats">
+          {seats.map((s) => {
+            const label = `${s.coach} seat ${s.number}, ${WORD[s.status]}`;
+            return (
+              <li key={s.id} className={`seat ${s.status}`} aria-label={label} title={label}>
+                {s.number}
+              </li>
+            );
+          })}
+        </ol>
+      </figure>
+    );
+  },
+  (a, b) => a.name === b.name && a.seats.length === b.seats.length && a.seats.every((s, i) => s === b.seats[i]),
+);

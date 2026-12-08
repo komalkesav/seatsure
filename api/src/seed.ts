@@ -25,7 +25,7 @@ export async function seedJourney(db: Db, opts: SeedOptions = {}): Promise<Objec
     from: 'Chennai Central',
     to: 'KSR Bengaluru',
     departure: new Date(Date.now() + 7 * 24 * 3600 * 1000),
-    classes: [{ code: classCode, name: className, pricePaise }],
+    classes: [{ code: classCode, name: className, pricePaise, seats: coaches * seatsPerCoach, waiting: 0 }],
     rush,
     seq: 0,
     ...(opensAt ? { opensAt } : {}),

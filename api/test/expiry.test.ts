@@ -68,7 +68,7 @@ describe('holds run out, get swept, and can be cancelled', () => {
     const b = await book(t, bob!, journeyId);
     await t.c.seats.updateOne({ _id: new ObjectId(a.body.booking.seat.id as string) }, { $set: { holdExpiresAt: past() } });
 
-    const result = await sweepOnce(t.db, t.config.ORPHAN_AFTER_SECONDS);
+    const result = await sweepOnce(t.db, { orphanAfterSeconds: t.config.ORPHAN_AFTER_SECONDS, payWindowSeconds: t.config.PAY_WINDOW_SECONDS });
 
     expect(result.released).toBeGreaterThanOrEqual(1);
     expect(await t.c.seats.findOne({ _id: new ObjectId(a.body.booking.seat.id as string) })).toMatchObject({
@@ -103,7 +103,7 @@ describe('holds run out, get swept, and can be cancelled', () => {
     const live = await book(t, bob!, journeyId);
     await t.c.bookings.updateOne({ _id: new ObjectId(live.body.booking.id as string) }, { $set: { createdAt: new Date(Date.now() - 120_000) } });
 
-    await sweepOnce(t.db, t.config.ORPHAN_AFTER_SECONDS);
+    await sweepOnce(t.db, { orphanAfterSeconds: t.config.ORPHAN_AFTER_SECONDS, payWindowSeconds: t.config.PAY_WINDOW_SECONDS });
 
     expect(await t.c.bookings.findOne({ _id: orphan })).toMatchObject({ status: 'cancelled', active: false });
     expect(await t.c.bookings.findOne({ _id: new ObjectId(live.body.booking.id as string) })).toMatchObject({ status: 'pending_payment', active: true });

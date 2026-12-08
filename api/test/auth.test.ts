@@ -54,7 +54,7 @@ describe('register, login and reads', () => {
 
     const journey = await request(t.server).get(`/api/journeys/${journeyId.toHexString()}`);
     expect(journey.status).toBe(200);
-    expect(journey.body.journey.classes).toEqual([{ code: 'SL', name: 'Sleeper', pricePaise: 75_500 }]);
+    expect(journey.body.journey.classes).toEqual([{ code: 'SL', name: 'Sleeper', pricePaise: 75_500, seats: 6, waiting: 0, waitlistCap: 1 }]);
 
     const seats = await request(t.server).get(`/api/journeys/${journeyId.toHexString()}/seats`);
     expect(seats.status).toBe(200);

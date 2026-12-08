@@ -9,14 +9,14 @@
 | MongoDB | The only owner of seat and booking state |
 | Redis | Waiting queue, admission tokens, rate limit counters |
 | Razorpay (test mode) | Takes payment, tells the API by signed webhook |
-| Socket.io (in api) | Pushes seat changes to open seat maps |
-| Sweeper (in api) | Every few seconds releases expired holds. Exactly one runs: in the single process, or in the primary |
+| Socket.io (in api) | Pushes seat changes to open seat maps, read from MongoDB change streams, one batch per journey every 250 ms; tells a user when the waitlist gives them a seat. Runs only with `API_WORKERS=1` |
+| Sweeper (in api) | Every few seconds gives run-out holds to the waitlist or frees them, closes dead bookings, settles promotions a crash left half done, and fills free seats where someone waits. Exactly one runs: in the single process, or in the primary |
 | Nginx | Serves the web build and forwards `/api` and `/socket.io` to the API |
 
 ## Data model (MongoDB)
 
 - `users`: email (unique), passwordHash, createdAt, emailVerifiedAt (once the email code was confirmed), otp (the current code's keyed hash, expiry and tries; removed once used).
-- `journeys`: trainNumber, trainName, from, to, departure, classes with price in paise, `rush` flag (queue on or off), optional `opensAt` (a timed opening for a rush journey), `seq` counter for live-update ordering.
+- `journeys`: trainNumber, trainName, from, to, departure, classes (code, name, price in paise, `seats` in the class, `waiting`: users on its waitlist, kept by conditional updates against the cap), `rush` flag (queue on or off), optional `opensAt` (a timed opening for a rush journey), `seq`: number of the last live batch sent for the journey (one more per batch).
 - `seats`: journeyId, class, coach, number, `status` (`free`, `held`, `confirmed`), heldBy, bookingId, holdExpiresAt, payStarted.
   - Unique index on (journeyId, coach, number).
   - Index on (journeyId, class, status, coach, number) for the claim's first step (the sort fields are in the index, so the first free seat in order is its first entry).
@@ -28,8 +28,12 @@
   - Unique sparse index on razorpayPaymentId.
   - Unique sparse index on razorpayOrderId (the webhook finds the booking by its order).
   - Index on createdAt where status is `pending_payment`, for the sweeper's look for dead bookings.
-  - Also stores `class`. `seatId` is null until the claim succeeds.
-- `waitlist`: journeyId, class, userId, joinedAt, `status` (`waiting`, `promoting`, `done`, `left`). Unique on (journeyId, class, userId).
+  - Also stores `class`. `seatId` is null until the claim succeeds. `fromWaitlist` is true on a booking a promotion made.
+  - A `cancelled` booking that still has `razorpayPaymentId` was paid and is waiting for its refund; once the refund is made it is `refunded`.
+- `waitlist`: journeyId, class, userId, joinedAt, `status` (`waiting`, `promoting`, `done`, `left`), promotingAt (while a promotion is under way), bookingId and promotedAt (once done: the booking it made, which is also the stored notice).
+  - Unique on (journeyId, class, userId): one entry per user and class, reused if they join again.
+  - Index on (journeyId, class, status, joinedAt, _id): the longest-waiting user first, and a user's place in line.
+  - Index on userId (my waitlist), and on (status, promotingAt) where status is `promoting` (the sweeper's look for stale promotions).
 - `webhookEvents`: eventId (unique), type, receivedAt. Used to ignore repeated deliveries.
 
 ## Keys in Redis
@@ -50,12 +54,14 @@ All start with `REDIS_PREFIX` (`seatsure:` by default). Redis never decides who 
 
 ```
 free --claim--> held --payment verified--> confirmed
-held --expiry / cancel / payment failed--> free
-confirmed --cancel--> (waitlist not empty ? held for next waiting user : free)
+held --cancel--> (waitlist not empty ? held for next waiting user : free)
 held (expired) --sweeper--> (waitlist not empty ? held for next waiting user : free)
+confirmed --cancel--> (waitlist not empty ? held for next waiting user : free), then the payment is refunded
 ```
 
-A seat must never appear as `free` while its class has someone waiting (invariant I7 below).
+A failed payment changes nothing by itself: the hold runs out. A fresh claim takes a run-out hold only while nobody waits for the class; otherwise the sweeper gives it to the waitlist.
+
+A seat must never appear as `free` while its class has someone waiting (invariant I7 below). Cancelling a held or a paid seat, and a hold running out, all go through one function (`giveUpSeat` in `api/src/waitlist.ts`). A paid cancel also refunds the payment, after the seat has moved on.
 
 ## Main flow (rush)
 
@@ -64,7 +70,13 @@ A seat must never appear as `free` while its class has someone waiting (invarian
 3. User with a token calls `POST /bookings`. The API creates the booking row first, then claims a seat atomically. No seat left: booking is cancelled, 409 returned.
 4. User calls `POST /bookings/:id/pay`. The API creates a Razorpay order and extends the hold once.
 5. User pays in Razorpay Checkout. The API confirms from the webhook (and from the client callback, whichever comes first). Confirming is safe to run twice.
-6. The seat map updates for everyone through Socket.io.
+6. The seat map updates for everyone through Socket.io: each seat change is read from MongoDB's change stream and sent in the next batch for the journey.
+
+## Waitlist flow
+
+1. A class is sold out. The user joins its waitlist (rush journey: only with a verified email). The join counts in with one conditional update against the cap, then writes the entry.
+2. A seat in that class is given up (cancel, or a hold running out). It goes straight to the user who has waited longest: a new booking, the seat held for them for the pay window (5 minutes). It is never `free` in between.
+3. The user is told through Socket.io (their own room), and the notice is stored, so a page loaded later shows it too. They pay as usual; if they do not, the hold runs out and the next user gets the seat.
 
 ## Invariants (tests must check these; the load test verifier checks them again)
 

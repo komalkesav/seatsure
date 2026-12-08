@@ -16,6 +16,8 @@ export interface FareClass {
   code: string;
   name: string;
   pricePaise: number;
+  seats: number; // seats in this class, fixed at seeding; the waitlist cap is a share of it (stage 7)
+  waiting: number; // users on this class's waitlist (waiting or being promoted), kept by conditional updates (stage 7)
 }
 
 export interface JourneyDoc {
@@ -56,7 +58,10 @@ export interface BookingDoc {
   idempotencyKey: string;
   createdAt: Date;
   razorpayOrderId?: string;
+  // Set when confirmed. On a booking still 'cancelled' it means the user
+  // cancelled after paying and the refund has not gone through yet.
   razorpayPaymentId?: string;
+  fromWaitlist?: boolean; // made by a promotion (stage 7)
 }
 
 export interface WaitlistDoc {
@@ -66,6 +71,9 @@ export interface WaitlistDoc {
   userId: ObjectId;
   joinedAt: Date;
   status: 'waiting' | 'promoting' | 'done' | 'left';
+  promotingAt?: Date; // set while a promotion is under way; a stale one means the process died mid-way
+  bookingId?: ObjectId; // done: the booking the promotion made. With promotedAt, this is the stored notice
+  promotedAt?: Date;
 }
 
 export interface WebhookEventDoc {
@@ -114,6 +122,11 @@ export async function ensureIndexes(db: Db): Promise<void> {
     c.bookings.createIndex({ createdAt: 1 }, { partialFilterExpression: { status: 'pending_payment' } }),
 
     c.waitlist.createIndex({ journeyId: 1, class: 1, userId: 1 }, { unique: true }),
+    // The longest-waiting user first (promotion), and a user's place in line.
+    c.waitlist.createIndex({ journeyId: 1, class: 1, status: 1, joinedAt: 1, _id: 1 }),
+    // A user's own entries (GET /api/waitlist) and stale promotions (sweeper).
+    c.waitlist.createIndex({ userId: 1 }),
+    c.waitlist.createIndex({ status: 1, promotingAt: 1 }, { partialFilterExpression: { status: 'promoting' } }),
     c.webhookEvents.createIndex({ eventId: 1 }, { unique: true }),
   ]);
 }

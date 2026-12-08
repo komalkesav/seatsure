@@ -50,4 +50,18 @@ describe('SeatMap', () => {
     render(<SeatMap seats={[]} />);
     expect(screen.getByText('No seats in this class.')).toBeTruthy();
   });
+
+  it("shows a seat's new state when a live batch changes it, and leaves the other coaches alone", () => {
+    const before = [seat('S1', 1), seat('S1', 2), seat('S2', 1)];
+    const { rerender } = render(<SeatMap seats={before} />);
+    const untouched = screen.getByLabelText('S2 seat 1, free');
+
+    // As applyBatch does: a new object for the changed seat only.
+    rerender(<SeatMap seats={[before[0]!, { ...before[1]!, status: 'held' }, before[2]!]} />);
+
+    expect(screen.getByLabelText('S1 seat 2, held')).toBeTruthy();
+    expect(screen.getByText('2 free')).toBeTruthy();
+    expect(screen.getByText('1 held')).toBeTruthy();
+    expect(screen.getByLabelText('S2 seat 1, free')).toBe(untouched);
+  });
 });

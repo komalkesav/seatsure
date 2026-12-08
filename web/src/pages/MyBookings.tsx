@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { api, messageFor } from '../api';
+import { messageFor } from '../api';
+import { cancelBooking, cancelLabel, cancelQuestion, canCancel } from '../cancel';
 import { BOOKING_STATUS, formatRupees, formatWhen } from '../format';
 import type { Booking, Journey } from '../types';
 import { useApi } from '../useApi';
@@ -11,10 +12,10 @@ export function MyBookings() {
   const trains = new Map(journeys.data?.journeys.map((j) => [j.id, j]));
 
   async function cancel(b: Booking) {
-    if (!window.confirm('Cancel this booking? The seat goes back on sale.')) return;
+    if (!window.confirm(cancelQuestion(b))) return;
     setError(null);
     try {
-      await api('POST', `/bookings/${b.id}/cancel`);
+      setError((await cancelBooking(b.id)).problem);
     } catch (err) {
       setError(messageFor(err));
     }
@@ -42,13 +43,16 @@ export function MyBookings() {
                 {b.seat ? `Coach ${b.seat.coach}, seat ${b.seat.number}` : 'No seat'} ·{' '}
                 {j?.classes.find((c) => c.code === b.class)?.name ?? b.class} · {formatRupees(b.amount)}
               </span>
-              <span className={`status status-${b.status}`}>{BOOKING_STATUS[b.status] ?? b.status}</span>
+              <span className={`status status-${b.status}`}>
+                {BOOKING_STATUS[b.status] ?? b.status}
+                {b.refundDue && ', refund not through yet'}
+                {b.fromWaitlist && ' (from the waitlist)'}
+              </span>
               <span className="row">
                 <a href={`#/bookings/${b.id}`}>{b.status === 'pending_payment' ? 'Pay or view' : 'View'}</a>
-                {/* Only a held, unpaid booking can be cancelled for now; a paid one needs a refund first. */}
-                {b.status === 'pending_payment' && (
+                {canCancel(b) && (
                   <button type="button" className="link" onClick={() => void cancel(b)}>
-                    Cancel
+                    {cancelLabel(b)}
                   </button>
                 )}
               </span>

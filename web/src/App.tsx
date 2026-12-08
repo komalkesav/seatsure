@@ -1,5 +1,7 @@
 import { useCallback, useState } from 'react';
 import { setAuth } from './api';
+import { PromotionBanner } from './components/PromotionBanner';
+import { closeLive } from './live';
 import { BookingPage } from './pages/BookingPage';
 import { JourneyPage } from './pages/JourneyPage';
 import { Journeys } from './pages/Journeys';
@@ -15,6 +17,7 @@ export function App() {
 
   const changeSession = useCallback((next: Session | null) => {
     saveSession(next);
+    if (!next) closeLive();
     setSession(next);
   }, []);
   // Set while rendering, not in an effect: children's effects run before their
@@ -83,6 +86,7 @@ export function App() {
           Your email is not verified yet, so you cannot join a waiting queue. <a href="#/verify">Verify it</a>.
         </p>
       )}
+      {session && <PromotionBanner token={session.token} path={path} />}
       <main>{screen}</main>
     </>
   );

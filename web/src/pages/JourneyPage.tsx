@@ -3,26 +3,31 @@ import { ApiError, messageFor } from '../api';
 import { bookSeat } from '../book';
 import { QueuePanel } from '../components/QueuePanel';
 import { SeatMap } from '../components/SeatMap';
+import { WaitlistPanel } from '../components/WaitlistPanel';
 import { formatRupees, formatWhen } from '../format';
 import { go } from '../router';
 import type { Session } from '../session';
-import type { Journey, Seat } from '../types';
+import type { Journey } from '../types';
 import { useApi } from '../useApi';
+import { useLiveSeats } from '../useLiveSeats';
 
 export function JourneyPage({ id, session }: { id: string; session: Session }) {
   const journey = useApi<{ journey: Journey }>(`/journeys/${id}`);
-  const seats = useApi<{ seats: Seat[] }>(`/journeys/${id}/seats`);
+  // Loaded once, then kept current by live batches (stage 7).
+  const seats = useLiveSeats(id, session.token);
   const [picked, setPicked] = useState<string | null>(null);
 
   const j = journey.data?.journey;
   const cls = picked ?? j?.classes[0]?.code ?? null;
-  const classSeats = useMemo(() => (seats.data?.seats ?? []).filter((s) => s.class === cls), [seats.data, cls]);
+  const classSeats = useMemo(() => (seats.seats ?? []).filter((s) => s.class === cls), [seats.seats, cls]);
+  const soldOut = classSeats.length > 0 && classSeats.every((s) => s.status !== 'free');
 
   // Page readiness (PERFORMANCE.md): after loading this page directly, read
   // performance.getEntriesByName('seatmap-ready') in the browser's dev tools.
+  const loaded = seats.seats !== null;
   useEffect(() => {
-    if (seats.data) performance.mark('seatmap-ready');
-  }, [seats.data]);
+    if (loaded && performance.getEntriesByName('seatmap-ready').length === 0) performance.mark('seatmap-ready');
+  }, [loaded]);
 
   if (journey.error && !j) return <p className="error" role="alert">{journey.error}</p>;
   if (!j || !cls) return <p>Loading…</p>;
@@ -56,15 +61,16 @@ export function JourneyPage({ id, session }: { id: string; session: Session }) {
       )}
 
       <BookPanel journey={j} cls={cls} session={session} />
+      <WaitlistPanel token={session.token} journey={j} cls={cls} soldOut={soldOut} />
 
       <div className="row">
         <h2>Seats</h2>
-        <button type="button" className="link" onClick={seats.reload}>
-          Refresh
-        </button>
+        <span className={seats.live ? 'live on' : 'live'}>
+          {seats.live ? 'Live' : 'Live updates off: reload the page to see changes'}
+        </span>
       </div>
       {seats.error && <p className="error">{seats.error}</p>}
-      {seats.data ? <SeatMap seats={classSeats} /> : !seats.error && <p>Loading seats…</p>}
+      {seats.seats ? <SeatMap seats={classSeats} /> : !seats.error && <p>Loading seats…</p>}
     </section>
   );
 }

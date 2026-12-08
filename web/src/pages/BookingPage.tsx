@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError, localTime, messageFor } from '../api';
 import { startPayment } from '../book';
+import { cancelBooking, cancelLabel, cancelQuestion, canCancel } from '../cancel';
 import { Countdown } from '../components/Countdown';
 import { BOOKING_STATUS, formatRupees } from '../format';
 import { payWithCheckout, type CheckoutSuccess } from '../razorpay';
@@ -108,13 +109,14 @@ export function BookingPage({ id, email }: { id: string; email: string }) {
   }
 
   async function cancel() {
-    if (!window.confirm('Cancel this booking? The seat goes back on sale.')) return;
+    if (!booking || !window.confirm(cancelQuestion(booking))) return;
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
-      const { data } = await api<{ booking: Booking }>('POST', `/bookings/${id}/cancel`);
-      setBooking(data.booking);
+      const out = await cancelBooking(id);
+      setBooking(out.booking);
+      setError(out.problem);
     } catch (err) {
       setError(messageFor(err));
       await refresh().catch(() => {});
@@ -145,7 +147,10 @@ export function BookingPage({ id, email }: { id: string; email: string }) {
         <dt>Fare</dt>
         <dd>{formatRupees(booking.amount)}</dd>
         <dt>Status</dt>
-        <dd>{BOOKING_STATUS[booking.status] ?? booking.status}</dd>
+        <dd>
+          {BOOKING_STATUS[booking.status] ?? booking.status}
+          {booking.fromWaitlist && ' (a seat from the waitlist)'}
+        </dd>
       </dl>
 
       {holding && (
@@ -162,14 +167,29 @@ export function BookingPage({ id, email }: { id: string; email: string }) {
               Pay {formatRupees(booking.amount)}
             </button>
             <button type="button" className="secondary" onClick={() => void cancel()} disabled={busy}>
-              Cancel booking
+              {cancelLabel(booking)}
             </button>
           </div>
         </div>
       )}
       {booking.status === 'confirmed' && <p className="success big">Payment verified. {seatName} is yours.</p>}
-      {booking.status === 'expired' && <p>The hold ran out before payment, so the seat went back on sale.</p>}
-      {booking.status === 'cancelled' && <p>Cancelled. The seat went back on sale.</p>}
+      {booking.status === 'expired' && (
+        <p>The hold ran out before payment, so the seat went to the next person waiting, or back on sale.</p>
+      )}
+      {booking.status === 'cancelled' && (
+        <p>
+          Cancelled. The seat went to the next person waiting, or back on sale.
+          {booking.refundDue && ' The refund has not gone through yet.'}
+        </p>
+      )}
+      {booking.status === 'refunded' && <p>Refunded in full: the money goes back the way you paid (test mode: no real money moves).</p>}
+      {canCancel(booking) && booking.status !== 'pending_payment' && (
+        <p>
+          <button type="button" className="secondary" onClick={() => void cancel()} disabled={busy}>
+            {cancelLabel(booking)}
+          </button>
+        </p>
+      )}
       {notice && <p className="notice" aria-live="polite">{notice}</p>}
       {error && <p className="error" role="alert">{error}</p>}
       <p>

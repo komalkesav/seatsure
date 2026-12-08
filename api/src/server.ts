@@ -5,6 +5,7 @@ import pino, { type Logger } from 'pino';
 import { createApp } from './app';
 import { loadConfig, type Config } from './config';
 import { ensureIndexes } from './db';
+import { startLive } from './live';
 import { razorpayGateway } from './payments/razorpay';
 import { queueDeps, startAdmissions, type QueueDeps } from './queue';
 import { createRedis, redisKeys } from './redis';
@@ -35,7 +36,11 @@ async function connect(config: Config, logger: Logger) {
 }
 
 function background(db: Db, queue: QueueDeps, config: Config, logger: Logger): () => void {
-  const stopSweeper = startSweeper(db, { everyMs: config.SWEEP_EVERY_MS, orphanAfterSeconds: config.ORPHAN_AFTER_SECONDS }, logger);
+  const stopSweeper = startSweeper(
+    db,
+    { everyMs: config.SWEEP_EVERY_MS, orphanAfterSeconds: config.ORPHAN_AFTER_SECONDS, payWindowSeconds: config.PAY_WINDOW_SECONDS },
+    logger,
+  );
   const stopAdmissions = startAdmissions(queue, config.ADMIT_PER_SECOND, logger);
   return () => {
     stopSweeper();
@@ -65,10 +70,14 @@ async function runSingle(config: Config, logger: Logger): Promise<void> {
   await ensureIndexes(db);
   const stopBackground = background(db, queue, config, logger);
   const server = listen(db, redis, queue, config, logger);
+  // Socket.io runs only in a single process: with several, each would send
+  // its own batches (MICRO_DESIGN section 9).
+  const live = startLive(server, { db, secret: config.JWT_SECRET, flushMs: config.LIVE_FLUSH_MS, logger });
   onShutdown(() => {
     logger.info('shutting down');
     stopBackground();
-    server.close(() => {
+    // Closes the sockets and then the HTTP server.
+    void live.close().then(() => {
       void client.close();
       redis.disconnect();
     });
@@ -93,6 +102,7 @@ async function runPrimary(config: Config, logger: Logger): Promise<void> {
   });
   for (let i = 0; i < config.API_WORKERS; i++) cluster.fork();
   logger.info({ workers: config.API_WORKERS }, 'primary started');
+  logger.warn('live seat updates are off with API_WORKERS above 1: they need sticky sessions and the Socket.io Redis adapter');
 
   onShutdown(() => {
     logger.info('shutting down');

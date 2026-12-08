@@ -35,6 +35,9 @@ Idempotency: the client must send an `Idempotency-Key` header (8 to 100 characte
 - Do not use a MongoDB TTL index for this. A TTL index deletes documents; it does not reset them.
 - Hold length: 10 minutes in config for the real app, 10 seconds in tests (config, not hard-coded). Scenario A uses 10 minutes, so every seat granted is still held when the verifier reads the database; a load test of holds running out needs the short hold.
 - The sweeper also closes a `pending_payment` booking older than one minute that no seat points to (a crash between the booking write and the claim, or a run-out seat taken over before its old booking was marked). It is marked `cancelled` if it never had a seat, `expired` if it had one.
+- As built (stage 7, for the owner to confirm):
+  - The sweeper hands each run-out hold to `giveUpSeat` (section 8): to the longest-waiting user if anyone waits for the class, otherwise free. Then the old booking is marked `expired`.
+  - A fresh claim skips its second step (taking over a run-out hold) while the class has anyone on its waitlist (owner's pick b, 2026-12-08). Otherwise a fresh claim could take a seat that a waiting user should get. Free seats are still claimed as before, so the waitlist never blocks bookings.
 
 ## 4. Payment window
 
@@ -129,6 +132,7 @@ Purpose: let users in at a rate the database can take, in the order they arrived
   | queue status | user | 5 | 1/s | 503 |
   | booking | user | 5 | 1/s | let through (the admission check still guards a rush) |
   | email code request (stage 5b) | user | 3 | 3 per 10 min | let through |
+  | waitlist join (stage 7) | user | 5 | 5/min | let through (the join is checked in MongoDB) |
 
   - The time inside the script comes from Redis, so API processes with drifting clocks agree.
   - `TRUST_PROXY` (empty by default) decides whether `X-Forwarded-For` counts; behind Nginx on the same host it is `loopback`. A test checks that a made-up header gets no fresh allowance when no proxy is trusted.
@@ -144,7 +148,20 @@ Purpose: let users in at a rate the database can take, in the order they arrived
   3. If there is none: set the seat `free`.
 - Cancelling a confirmed booking: cancel the booking, start a Razorpay refund, then promote.
 - To test: cancel a seat while many fresh claims are running; the freed seat must go to the waitlist, not to a fresh claim.
-- Waitlist cap (stage 7, planned): at most 25% of a class's seats can be waiting. Keep a `waitlistCount` per journey and class and join with a conditional update (`waitlistCount` below the cap, then increase it), then insert the entry; decrease it when an entry leaves. A plain count-then-insert can overshoot when requests race. The cap only refuses new joins; it never blocks bookings, promotion or the queue.
+- Waitlist cap (stage 7, as planned): at most 25% of a class's seats can be waiting. Keep a `waitlistCount` per journey and class and join with a conditional update (`waitlistCount` below the cap, then increase it), then insert the entry; decrease it when an entry leaves. A plain count-then-insert can overshoot when requests race. The cap only refuses new joins; it never blocks bookings, promotion or the queue.
+- As built (stage 7, `api/src/waitlist.ts`; for the owner to confirm where it differs):
+  - **The count:** each class on the journey carries `seats` and `waiting`. The cap is `floor(seats × WAITLIST_CAP_PERCENT / 100)` (25 by default; a class with fewer than 4 seats has no waitlist). A join counts itself in with one update, `$inc: { 'classes.$.waiting': 1 }` filtered by `classes: { $elemMatch: { code, waiting: { $lt: cap } } }`. MongoDB applies it to one document atomically, so of 200 joins at once exactly `cap` match. `waiting` goes down when an entry leaves or its promotion is done. It counts entries that are `waiting` or `promoting`.
+  - **Join, in order:** already waiting or being promoted: 200 with the entry. A free seat in the class: 409 `seats_available` (booking is the way in). A live booking on the journey: 409 `already_booked` (one per user, I4). Count in, else 409 `waitlist_full` with the cap. Write the entry (reusing a `done` or `left` one, at the back of the line). Then look for free seats again (below). 201 with the entry and place in line.
+  - **Difference:** the class count lives in the journey document (`classes.$.waiting`), not in a separate `waitlistCount` collection, so the class's seat total and its count sit together.
+  - **In a burst the cap can refuse a moment early, never go over.** A join that counted in and then lost a race on the entry (the same user twice at once) gives its place back after the insert fails; until then the count is one high.
+  - **Rush trains:** joining needs a verified email, like the queue (owner's pick d). A promotion does not go through the queue: the seat is already theirs.
+  - **Giving up a seat (`giveUpSeat`):** every path comes here: cancelling a held seat, cancelling a paid one, the sweeper. The caller passes the state it saw (its booking, its status); if the seat moved on, nothing changes. (1) Take the longest-waiting entry (`findOneAndUpdate`, sort `joinedAt` then `_id`, set `promoting`). (2) Booking first, as in a claim (section 2), with `fromWaitlist: true`. (3) One seat update from the caller's state straight to `held` for that user, with `holdExpiresAt` = now + `PAY_WINDOW_SECONDS` (5 minutes) by MongoDB's clock. (4) Mark the entry `done` with the booking id: that is the stored notice. If nobody waits, set the seat `free`, then look for a waiting user again.
+  - **The race between a join and a release:** a join writes its entry, then looks for free seats; a release frees the seat, then looks for waiting users. Each writes before it looks, so at least one sees the other's write, and the seat cannot be left free behind a waiting user. The sweeper also fills free seats in any class with `waiting > 0`, as a backstop.
+  - **Promotion edge cases:** a waiter who got a live booking on the train some other way since joining is marked `left` and the next one is asked. If the seat moved on during the promotion, the booking is cancelled and the entry goes back to `waiting` at its old place. A `promoting` entry older than twice `ORPHAN_AFTER_SECONDS` (a crash mid-way) is settled by the sweeper: done if the user now holds a seat on the journey, otherwise back in line.
+  - **Hold for the promoted user:** the pay window (5 minutes), not the 10-minute hold, because they asked to be told; if they do not pay, the sweeper gives the seat to the next user.
+  - **Cancelling a paid booking (owner's pick c):** the booking goes `confirmed` to `cancelled` (one request wins), the seat moves on (waiter or free), then the full amount is refunded (`refundOnce`, receipt `refund-<paymentId>`), then the booking is `refunded`. The seat goes before the refund so Razorpay being down cannot keep the seat from the next user. If the refund fails, the answer is 502 `refund_pending`, the booking shows `refundDue`, and cancelling again retries only the refund.
+  - **Routes:** `POST /api/journeys/:id/waitlist` `{ class }` (join), `POST /api/journeys/:id/waitlist/leave` `{ class }` (409 `not_waiting` unless waiting; an entry being promoted cannot leave), `GET /api/waitlist` (the user's entries: place in line while waiting, the booking once promoted). The class list (`GET /api/journeys/:id`) shows `seats`, `waiting` and `waitlistCap`.
+  - **Notice:** the promoted user is told through Socket.io (section 9). The page also reads `GET /api/waitlist` on every screen change, so a user who was offline sees the offer when they come back.
 
 ## 9. Live updates (Socket.io)
 
@@ -152,6 +169,18 @@ Purpose: let users in at a rate the database can take, in the order they arrived
 - On any seat change, queue `{ seatId, status }` and flush to the room every 250 ms as one batch with the journey's `seq` number.
 - Client loads the full seat map over HTTP first, then applies batches. If a batch's `seq` skips a number, or the socket reconnects, reload the full map.
 - One instance only for now. More than one would need the Socket.io Redis adapter (optional later).
+- As built (stage 7, `api/src/live.ts`, `web/src/liveSeats.ts`, `web/src/useLiveSeats.ts`; for the owner to confirm):
+  - **Where changes come from: MongoDB change streams** (owner's pick a), not calls from each code path. One stream on `seats` (updates that set `status`, with `fullDocument: 'updateLookup'` to learn the journey) and one on `waitlist` (entries set to `done`). So every path that changes a seat (claim, pay, cancel, promotion, sweeper) is covered without calling the live module, and nothing is sent before it is written. Change streams need a replica set, which every environment here already has.
+  - **Batches:** changes are kept per journey as seat id to latest status, and every `LIVE_FLUSH_MS` (250) each journey with changes gets one message `{ journeyId, seq, seats: [{ id, status }] }` in its room. `seq` is the journey's own counter, increased in MongoDB once per batch (`$inc`, returning the new value), so it survives a restart and the seat list can say which batches it already includes. The next flush is scheduled when the last ends, so batches never overtake each other.
+  - **Seat list carries seq:** `GET /api/journeys/:id/seats` reads the journey's `seq` first, then the seats, and returns `{ seq, seats }`. A batch with that number or lower is already in the list (or older than it).
+  - **Watching:** the socket's handshake carries the JWT (`auth.token`; refused without a valid one). The page emits `watch` with the journey id; the server joins the room and then answers with the journey's current `seq` (or `no_such_journey`). Every batch after that answer reaches the socket. `unwatch` leaves the room. A socket watches one journey at a time.
+  - **Client rules:** the page asks for the seat list and buffers batches that arrive meanwhile. After the list loads it applies buffered batches with a higher `seq`, in order. A batch must be exactly one more than the last applied; a gap, a reconnect, a list older than the `watch` answer, or a `resync` from the server reloads the list. At most 3 reloads in a row, then it shows an error with a Refresh link. Seats whose status did not change keep the same object, so React redraws only the coaches that changed.
+  - **Promotion notice:** each socket also joins `user:{id}`. When the waitlist stream sees an entry set to `done`, the server emits `promoted` `{ journeyId, class, bookingId }` to that room at once, not in the 250 ms batch.
+  - **A batch that cannot be numbered** (the `seq` update fails) is not dropped: its changes go back for the next flush, a newer status for the same seat winning, and the other journeys in that flush still go. Had the `$inc` happened before the error, the next batch skips a number and pages reload.
+  - **Stream errors:** the driver resumes on its own after errors it can resume from. On any other error the streams are closed, started again after 1 s, and every page is sent `resync` to reload, since changes in between were missed.
+  - **WebSocket only** (`transports: ['websocket']`), no long-polling: one connection, and no sticky sessions needed later. A network that blocks WebSockets gets no live updates (the map still loads and has Refresh).
+  - **One process only:** with `API_WORKERS` above 1 the live module does not start and the primary logs a warning.
+  - New dependency for the page: `socket.io-client` (owner's OK, 2026-12-08, under the Socket.io decision).
 
 ## 10. Auth and security basics
 

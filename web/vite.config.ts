@@ -10,7 +10,11 @@ export default defineConfig({
     strictPort: true,
     // The page and the API share one origin, as they will behind Nginx (stage 9),
     // so the API needs no CORS rules. `vite preview` uses the same pass-through.
-    proxy: { '/api': 'http://127.0.0.1:4000' },
+    proxy: {
+      '/api': 'http://127.0.0.1:4000',
+      // Live seat updates (stage 7): Socket.io over a WebSocket.
+      '/socket.io': { target: 'http://127.0.0.1:4000', ws: true },
+    },
   },
   test: {
     environment: 'jsdom',
