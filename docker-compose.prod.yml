@@ -1,0 +1,90 @@
+# The whole app in containers: Nginx (page and front door), the API, MongoDB
+# and Redis. Only Nginx is reachable from outside; the rest talk on the
+# compose network. CI starts this and runs the smoke test against it.
+#
+#   docker compose -f docker-compose.prod.yml up -d --build
+#   docker compose -f docker-compose.prod.yml exec api node dist/scripts/seed.js
+#   open http://localhost (or WEB_PORT)
+#
+# Needs a .env next to this file with at least JWT_SECRET (see .env.example).
+# The database addresses below override the ones in .env.
+# (docker-compose.yml is the older development file: databases only.)
+
+services:
+  mongo:
+    # 8.2: the version the tests run on (mongodb-memory-server's default, 8.2.6).
+    image: mongo:8.2
+    # A one-node replica set; a small cache because it shares one machine.
+    command: ["--replSet", "rs0", "--bind_ip_all", "--wiredTigerCacheSizeGB", "0.25"]
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  # Makes the replica set on first start, waits for it, then exits.
+  mongo-init:
+    image: mongo:8.2
+    command: ["mongosh", "--host", "mongo", "--quiet", "/mongo-init.js"]
+    volumes:
+      - ./deploy/mongo-init.js:/mongo-init.js:ro
+    depends_on:
+      mongo:
+        condition: service_healthy
+    restart: "no"
+
+  redis:
+    image: redis:7.4
+    # Queue, admissions and rate limits only: nothing in it must survive a
+    # restart (MongoDB owns every seat), so no saving to disk.
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    image: seatsure-api
+    env_file: .env
+    environment:
+      MONGO_URL: mongodb://mongo:27017/?replicaSet=rs0
+      REDIS_URL: redis://redis:6379
+      PORT: "4000"
+      # Live seat updates run only in a single process (MICRO_DESIGN section 9).
+      API_WORKERS: "1"
+      # Requests arrive through exactly one proxy, Nginx (web/nginx.conf).
+      TRUST_PROXY: "1"
+    depends_on:
+      mongo-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+    image: seatsure-web
+    ports:
+      - "${WEB_PORT:-80}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  mongo-data:

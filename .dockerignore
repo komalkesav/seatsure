@@ -1,0 +1,16 @@
+# The images are built from the repo root (npm workspaces share one lock file).
+# Keep secrets, installed packages and anything the images do not need out of
+# the build context.
+**/node_modules
+**/dist
+.git
+.env
+.env.*
+!.env.example
+keys/
+**/*.pem
+handoff/
+harness/
+results/
+loadtest/
+coverage/

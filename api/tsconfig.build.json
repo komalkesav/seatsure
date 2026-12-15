@@ -1,0 +1,13 @@
+{
+  // Compiles the API (and the seed script, to seed a database from inside the
+  // container) to plain JavaScript for the Docker image. Development and the
+  // tests still run the TypeScript directly (tsx, ts-jest).
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rootDir": "..",
+    "outDir": "dist",
+    "types": ["node"]
+  },
+  "include": ["src", "../scripts/seed.ts"]
+}

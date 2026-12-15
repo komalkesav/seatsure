@@ -1,0 +1,99 @@
+# Runs on every pull request and every push to main.
+#  - checks: typecheck, lint, API tests, web tests, both builds.
+#  - containers: builds both images, starts the whole app as in
+#    docker-compose.prod.yml, seeds a journey and runs the smoke test through
+#    Nginx. This is the only place the Dockerfiles and the Nginx config are
+#    exercised: the owner's PC has no Docker.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A newer push to the same branch makes the older run pointless.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      # The queue and rate-limit tests need a real Redis (official image).
+      redis:
+        image: redis:7.4
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      # Also downloads the mongod that mongodb-memory-server runs as a
+      # one-node replica set for the API tests.
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - name: API tests (Jest, real replica set and Redis)
+        run: npm test
+        env:
+          TEST_REDIS_URL: redis://127.0.0.1:6379
+      - name: Web tests (Vitest)
+        run: npm run test:web
+      - name: Build the API
+        run: npm run build --workspace api
+      - name: Build the page
+        run: npm run build --workspace web
+
+  containers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      COMPOSE: docker compose -f docker-compose.prod.yml
+    steps:
+      - uses: actions/checkout@v5
+      - name: Throwaway .env (no Razorpay keys, so payments answer 503)
+        run: |
+          echo "JWT_SECRET=$(openssl rand -hex 32)" > .env
+          echo "WEB_PORT=8080" >> .env
+      - name: Build the images and start the app
+        run: $COMPOSE up -d --build
+      - name: Wait until Nginx answers for the API
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8080/api/health; then exit 0; fi
+            sleep 2
+          done
+          echo "the app did not come up in 2 minutes"
+          exit 1
+      - name: Seed one journey (1,000 seats, no rush)
+        run: $COMPOSE exec -T api node dist/scripts/seed.js
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install the smoke test's packages
+        run: npm ci
+        env:
+          MONGOMS_DISABLE_POSTINSTALL: "1"
+      - name: Smoke test through Nginx
+        run: npm run smoke -- http://127.0.0.1:8080
+      - name: Image sizes
+        run: docker image ls --filter "reference=seatsure-*"
+      - name: Logs
+        if: failure()
+        run: $COMPOSE logs --no-color
+      - name: Stop
+        if: always()
+        run: $COMPOSE down -v
