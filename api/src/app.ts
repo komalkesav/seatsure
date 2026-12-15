@@ -8,12 +8,14 @@ import { requireAuth } from './auth';
 import type { Config } from './config';
 import { errorHandler } from './http';
 import { demoSender, type OtpSender } from './otp';
+import { FakeGateway } from './payments/fake';
 import type { PaymentGateway } from './payments/gateway';
 import type { QueueDeps } from './queue';
 import { byIp, rateLimit, type Limits } from './ratelimit';
 import type { RedisKeys } from './redis';
 import { authRoutes } from './routes/auth';
 import { bookingRoutes } from './routes/bookings';
+import { fakeGatewayRoutes } from './routes/fake-gateway';
 import { journeyRoutes } from './routes/journeys';
 import { paymentRoutes } from './routes/payments';
 import { queueRoutes } from './routes/queue';
@@ -23,7 +25,7 @@ export interface AppDeps {
   db: Db;
   config: Config;
   logger: Logger;
-  gateway?: PaymentGateway; // absent when the Razorpay keys are not set
+  gateway?: PaymentGateway; // absent when the Razorpay keys are not set; a FakeGateway with PAYMENTS=fake
   otpSender?: OtpSender; // the demo sender unless a test passes one
   redis: Redis;
   keys: RedisKeys;
@@ -72,6 +74,8 @@ export function createApp({ db, config, logger, gateway, otpSender, redis, keys,
   // Before express.json(): the webhook needs the raw body for its signature.
   // Before the limits too: Razorpay's retries must never be turned away.
   app.use('/api/payments', paymentRoutes(db, config, gateway, logger));
+  // Stands in for Razorpay's side, so it sits outside our limits like the webhook.
+  if (config.PAYMENTS === 'fake' && gateway instanceof FakeGateway) app.use('/api/fake-gateway', fakeGatewayRoutes(gateway));
   app.use(rateLimit(limits, 'ip', byIp, 'open'));
   app.use(express.json({ limit: '10kb' }));
 

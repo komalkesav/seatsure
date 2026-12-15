@@ -1,0 +1,10 @@
+Extract of k6-stderr.full.log (not in git: too big). Lines around k6's fatal error:
+7218-time="2026-12-09T18:47:54+05:30" level=warning msg="Request Failed" error="Post \"http://127.0.0.1:4000/api/journeys/6b1953ebcf6fd786e261aa9e/queue\": dial tcp 127.0.0.1:4000: connectex: Only one usage of each socket address (protocol/network address/port) is normally permitted."
+7219-runtime: program exceeds 10000-thread limit
+7220:fatal error: thread exhaustion
+7221-
+7222-runtime stack:
+7223-runtime.throw({0x2201819?, 0x7ffc602e71b0?})
+
+k6 exit code (processes.json): 2
+Lines in k6-stderr.full.log: 649353

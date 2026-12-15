@@ -1,0 +1,24 @@
+﻿{
+    "cpu":  "Intel(R) Core(TM) i5-10210U CPU @ 1.60GHz",
+    "cores":  4,
+    "logicalProcessors":  8,
+    "ramGB":  7.8,
+    "freeRamGBAtStart":  2,
+    "cpuBusyPercentBeforeStart":  6.3,
+    "os":  "Microsoft Windows 11 Home Single Language",
+    "node":  "v22.23.2",
+    "k6":  "k6.exe v1.2.3 (commit/e4a5a88f7c, go1.24.6, windows/amd64)",
+    "topProcessesByMemoryMB":  [
+                                   "Memory Compression 923",
+                                   "chrome 359",
+                                   "MsMpEng 205",
+                                   "claude 179",
+                                   "mongod-x64-win32-8.2.6 178",
+                                   "claude 174",
+                                   "claude 152",
+                                   "claude 144",
+                                   "explorer 128",
+                                   "claude 122"
+                               ],
+    "startedAt":  "2026-12-09T18:26:21.1982361+05:30"
+}

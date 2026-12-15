@@ -38,8 +38,13 @@ export function bookingRoutes({ db, config, gateway, queue, limits, logger }: Bo
   const byUser = (_req: unknown, res: Response) => currentUser(res).toHexString();
 
   const payments = () => {
-    if (!gateway || !config.RAZORPAY_KEY_SECRET) throw new HttpError(503, 'payments_not_configured');
-    return { gateway, keySecret: config.RAZORPAY_KEY_SECRET };
+    if (!gateway) throw new HttpError(503, 'payments_not_configured');
+    return gateway;
+  };
+  // Only the Checkout callback needs the key secret: it checks Checkout's signature.
+  const checkout = () => {
+    if (!config.RAZORPAY_KEY_SECRET) throw new HttpError(503, 'payments_not_configured');
+    return { gateway: payments(), keySecret: config.RAZORPAY_KEY_SECRET };
   };
 
   router.get('/', async (_req, res) => {
@@ -139,7 +144,7 @@ export function bookingRoutes({ db, config, gateway, queue, limits, logger }: Bo
   });
 
   router.post('/:id/pay', async (req, res) => {
-    const { gateway } = payments();
+    const gateway = payments();
     const out = await startPayment(db, gateway, {
       userId: currentUser(res),
       bookingId: parseId(req.params.id),
@@ -161,7 +166,7 @@ export function bookingRoutes({ db, config, gateway, queue, limits, logger }: Bo
   // The browser's report after Checkout. The webhook is the authority; this
   // only lets a user see "confirmed" sooner when the webhook is slow.
   router.post('/:id/verify', async (req, res) => {
-    const { gateway, keySecret } = payments();
+    const { gateway, keySecret } = checkout();
     const body = CheckoutResult.parse(req.body);
     const booking = await bookings.findOne({ _id: parseId(req.params.id), userId: currentUser(res) });
     if (!booking) throw new HttpError(404, 'no_such_booking');

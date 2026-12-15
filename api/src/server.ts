@@ -6,6 +6,8 @@ import { createApp } from './app';
 import { loadConfig, type Config } from './config';
 import { ensureIndexes } from './db';
 import { startLive } from './live';
+import { FakeGateway } from './payments/fake';
+import type { PaymentGateway } from './payments/gateway';
 import { razorpayGateway } from './payments/razorpay';
 import { queueDeps, startAdmissions, type QueueDeps } from './queue';
 import { createRedis, redisKeys } from './redis';
@@ -48,13 +50,22 @@ function background(db: Db, queue: QueueDeps, config: Config, logger: Logger): (
   };
 }
 
-function listen(db: Db, redis: Redis, queue: QueueDeps, config: Config, logger: Logger) {
+function pickGateway(config: Config, logger: Logger): PaymentGateway | undefined {
+  if (config.PAYMENTS === 'fake') {
+    logger.warn('PAYMENTS=fake: an in-memory gateway stands in for Razorpay, for load tests only; no money moves');
+    return new FakeGateway();
+  }
   const { RAZORPAY_KEY_ID: keyId, RAZORPAY_KEY_SECRET: keySecret } = config;
-  const gateway = keyId && keySecret ? razorpayGateway(keyId, keySecret) : undefined;
-  if (!gateway) logger.warn('Razorpay keys not set in .env: payment routes answer 503');
+  if (keyId && keySecret) return razorpayGateway(keyId, keySecret);
+  logger.warn('Razorpay keys not set in .env: payment routes answer 503');
+  return undefined;
+}
+
+function listen(db: Db, redis: Redis, queue: QueueDeps, config: Config, logger: Logger) {
+  const gateway = pickGateway(config, logger);
   return createApp({ db, config, logger, gateway, redis, keys: queue.keys, queue }).listen(config.PORT, () => {
     logger.info(
-      { port: config.PORT, db: config.MONGO_DB, holdSeconds: config.HOLD_SECONDS, admitPerSecond: config.ADMIT_PER_SECOND, rateLimits: config.RATE_LIMITS },
+      { port: config.PORT, db: config.MONGO_DB, holdSeconds: config.HOLD_SECONDS, admitPerSecond: config.ADMIT_PER_SECOND, rateLimits: config.RATE_LIMITS, payments: config.PAYMENTS, live: config.LIVE_UPDATES },
       'listening',
     );
   });
@@ -72,12 +83,14 @@ async function runSingle(config: Config, logger: Logger): Promise<void> {
   const server = listen(db, redis, queue, config, logger);
   // Socket.io runs only in a single process: with several, each would send
   // its own batches (MICRO_DESIGN section 9).
-  const live = startLive(server, { db, secret: config.JWT_SECRET, flushMs: config.LIVE_FLUSH_MS, logger });
+  const live = config.LIVE_UPDATES === 'on' ? startLive(server, { db, secret: config.JWT_SECRET, flushMs: config.LIVE_FLUSH_MS, logger }) : undefined;
+  if (!live) logger.warn('LIVE_UPDATES=off: seat maps get no live updates');
   onShutdown(() => {
     logger.info('shutting down');
     stopBackground();
-    // Closes the sockets and then the HTTP server.
-    void live.close().then(() => {
+    // live.close() closes the sockets and then the HTTP server.
+    const closed = live ? live.close() : new Promise<void>((resolve) => server.close(() => resolve()));
+    void closed.then(() => {
       void client.close();
       redis.disconnect();
     });

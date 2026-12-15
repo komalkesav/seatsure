@@ -1,0 +1,141 @@
+{
+  "note": "ms is the API's own time per request (from the request log), without time spent in the network or in k6",
+  "lines": 5709,
+  "notJson": 0,
+  "firstAt": "2026-12-09T12:13:40.636Z",
+  "lastAt": "2026-12-09T12:14:11.134Z",
+  "requests": 5682,
+  "routes": [
+    {
+      "route": "GET /api/journeys/:id/queue 200",
+      "count": 2806,
+      "msMedian": 2,
+      "msP95": 7,
+      "msP99": 16,
+      "msMax": 30
+    },
+    {
+      "route": "POST /api/journeys/:id/queue 200",
+      "count": 1168,
+      "msMedian": 2,
+      "msP95": 9,
+      "msP99": 18,
+      "msMax": 35
+    },
+    {
+      "route": "POST /api/bookings 201",
+      "count": 1000,
+      "msMedian": 18,
+      "msP95": 58,
+      "msP99": 102,
+      "msMax": 117
+    },
+    {
+      "route": "POST /api/bookings 429",
+      "count": 539,
+      "msMedian": 2,
+      "msP95": 5,
+      "msP99": 12,
+      "msMax": 14
+    },
+    {
+      "route": "POST /api/bookings 409",
+      "count": 168,
+      "msMedian": 2,
+      "msP95": 3,
+      "msP99": 12,
+      "msMax": 13
+    },
+    {
+      "route": "GET /api/health 200",
+      "count": 1,
+      "msMedian": 6,
+      "msP95": 6,
+      "msP99": 6,
+      "msMax": 6
+    }
+  ],
+  "peakInFlight": {
+    "all": 24,
+    "byRoute": {
+      "POST /api/bookings": 17,
+      "GET /api/journeys/:id/queue": 9,
+      "POST /api/journeys/:id/queue": 7,
+      "GET /api/health": 1
+    }
+  },
+  "bookingsStartedPerSecond": {
+    "fromSecond": 5,
+    "counts": [
+      14,
+      66,
+      107,
+      125,
+      79,
+      41,
+      53,
+      75,
+      101,
+      106,
+      87,
+      72,
+      52,
+      57,
+      70,
+      78,
+      94,
+      86,
+      75,
+      72,
+      60,
+      51,
+      44,
+      30,
+      12
+    ]
+  },
+  "bookingsFinishedPerSecond": {
+    "fromSecond": 5,
+    "counts": [
+      12,
+      64,
+      109,
+      113,
+      89,
+      43,
+      54,
+      76,
+      99,
+      104,
+      87,
+      74,
+      52,
+      57,
+      69,
+      80,
+      92,
+      87,
+      76,
+      72,
+      60,
+      52,
+      44,
+      30,
+      12
+    ]
+  },
+  "preQueueOpened": [],
+  "admissions": {
+    "rounds": 25,
+    "admitted": 1168,
+    "skipped": 0,
+    "firstAt": "2026-12-09T12:13:43.655Z",
+    "lastAt": "2026-12-09T12:14:07.728Z"
+  },
+  "payments": {},
+  "otherMessages": {
+    "info admissions": 25,
+    "warn Razorpay keys not set in .env: payment routes answer 503": 1,
+    "info listening": 1
+  }
+}

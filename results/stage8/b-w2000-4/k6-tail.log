@@ -1,0 +1,209 @@
+﻿{
+  "users_planned": 3000,
+  "arrive_s": 20,
+  "vus": 50,
+  "max_inflight_per_vu": 40,
+  "pay": true,
+  "waitlist": true,
+  "counters": {
+    "join_failed": null,
+    "join_retries": null,
+    "queue_rejoined_after_not_in_queue": null,
+    "queue_gave_up_waiting": null,
+    "outcome_booked_201": {
+      "count": 1000,
+      "rate": 8.409087353575883
+    },
+    "outcome_sold_out_409": {
+      "count": 2000,
+      "rate": 16.818174707151766
+    },
+    "outcome_book_other": null,
+    "book_retries": {
+      "count": 262,
+      "rate": 2.2031808866368814
+    },
+    "pay_abandoned": {
+      "count": 245,
+      "rate": 2.060226401626091
+    },
+    "pay_start_failed": {
+      "rate": 0.016818174707151766,
+      "count": 2
+    },
+    "payments_made": {
+      "count": 1003,
+      "rate": 8.43431461563661
+    },
+    "webhooks_ok": {
+      "count": 1068,
+      "rate": 8.980905293619044
+    },
+    "webhooks_failed": null,
+    "webhooks_sent_twice": {
+      "count": 65,
+      "rate": 0.5465906779824324
+    },
+    "waitlist_joined": {
+      "count": 250,
+      "rate": 2.1022718383939707
+    },
+    "waitlist_refused": {
+      "count": 1750,
+      "rate": 14.715902868757796
+    },
+    "waitlist_promoted": {
+      "count": 250,
+      "rate": 2.1022718383939707
+    },
+    "waitlist_ended_other": null,
+    "waitlist_gave_up": null,
+    "client_held_back_requests": {
+      "count": 5130,
+      "rate": 43.13861812384428
+    }
+  },
+  "queue_wait_ms": {
+    "min": 10808,
+    "med": 29146,
+    "p(95)": 41281.45,
+    "p(99)": 44395.36999999999,
+    "max": 47693
+  },
+  "waitlist_wait_ms": {
+    "min": 7588,
+    "med": 16969,
+    "p(95)": 25771.1,
+    "p(99)": 27187.839999999997,
+    "max": 27934
+  },
+  "client_held_back_ms": {
+    "min": 0,
+    "med": 866,
+    "p(95)": 2669.6500000000005,
+    "p(99)": 3483.590000000001,
+    "max": 5060
+  },
+  "http_reqs": {
+    "count": 33201,
+    "rate": 279.1901092260729
+  },
+  "http_req_failed": {
+    "fails": 33103,
+    "rate": 0.0029517183217372973,
+    "passes": 98
+  },
+  "http_req_duration_ms": {
+    "min": 0,
+    "med": 6.3158,
+    "p(95)": 8018.4884,
+    "p(99)": 8741.8327,
+    "max": 13072.9644
+  },
+  "routes": {
+    "queue_join": {
+      "reqs": {
+        "count": 3000,
+        "rate": 25.22726206072765
+      },
+      "duration_ms": {
+        "min": 0.506,
+        "med": 2.3539000000000003,
+        "p(95)": 5.468714999999996,
+        "p(99)": 8.995036999999998,
+        "max": 40.9458
+      }
+    },
+    "queue_status": {
+      "reqs": {
+        "count": 20836,
+        "rate": 175.2117440991071
+      },
+      "duration_ms": {
+        "p(95)": 802.2656000000001,
+        "p(99)": 1795.5076650000008,
+        "max": 2725.5711,
+        "min": 0,
+        "med": 4.064
+      }
+    },
+    "book": {
+      "reqs": {
+        "count": 3262,
+        "rate": 27.43044294736453
+      },
+      "duration_ms": {
+        "min": 68.5866,
+        "med": 7780.1374,
+        "p(95)": 8561.541215000001,
+        "p(99)": 8909.3801,
+        "max": 10110.4079
+      }
+    },
+    "pay": {
+      "reqs": {
+        "rate": 8.451132790343763,
+        "count": 1005
+      },
+      "duration_ms": {
+        "min": 0,
+        "med": 4371.4548,
+        "p(95)": 5255.98202,
+        "p(99)": 6006.288100000005,
+        "max": 6303.9224
+      }
+    },
+    "fake_pay": {
+      "reqs": {
+        "count": 1003,
+        "rate": 8.43431461563661
+      },
+      "duration_ms": {
+        "min": 0,
+        "med": 64.6843,
+        "p(95)": 144.79487999999998,
+        "p(99)": 455.82278200000394,
+        "max": 1255.6047
+      }
+    },
+    "webhook": {
+      "reqs": {
+        "rate": 8.980905293619044,
+        "count": 1068
+      },
+      "duration_ms": {
+        "min": 8.2547,
+        "med": 4273.445250000001,
+        "p(95)": 8147.81046,
+        "p(99)": 8954.048763999988,
+        "max": 11683.905
+      }
+    },
+    "waitlist_join": {
+      "reqs": {
+        "count": 2000,
+        "rate": 16.818174707151766
+      },
+      "duration_ms": {
+        "p(95)": 12827.580335,
+        "p(99)": 12963.796612,
+        "max": 13072.9644,
+        "min": 4533.3755,
+        "med": 7776.750050000001
+      }
+    },
+    "waitlist_status": {
+      "reqs": {
+        "count": 1027,
+        "rate": 8.636132712122432
+      },
+      "duration_ms": {
+        "min": 2.3588,
+        "med": 6.0903,
+        "p(95)": 44.15347999999995,
+        "p(99)": 64.46154600000003,
+        "max": 98.9487
+      }
+    }
+  }
+}

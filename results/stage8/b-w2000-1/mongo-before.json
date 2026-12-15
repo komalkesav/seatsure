@@ -1,0 +1,1 @@
+﻿{"at":"2026-12-09T12:28:56.901Z","version":"8.2.6","opcounters":{"insert":37361,"query":143584,"update":44998,"delete":0,"getmore":7494,"command":55257},"writeConflicts":33678,"documents":{"deleted":0,"inserted":37070,"returned":136485,"updated":61685},"scannedKeys":779399,"scannedObjects":558183,"connections":{"current":64,"totalCreated":1024}}

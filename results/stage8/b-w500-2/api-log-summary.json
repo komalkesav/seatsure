@@ -1,0 +1,211 @@
+{
+  "note": "ms is the API's own time per request (from the request log), without time spent in the network or in k6",
+  "lines": 37509,
+  "notJson": 0,
+  "firstAt": "2026-12-09T12:26:23.043Z",
+  "lastAt": "2026-12-09T12:28:35.362Z",
+  "requests": 36434,
+  "routes": [
+    {
+      "route": "GET /api/journeys/:id/queue 200",
+      "count": 24230,
+      "msMedian": 3,
+      "msP95": 191,
+      "msP99": 1870,
+      "msMax": 2449
+    },
+    {
+      "route": "POST /api/journeys/:id/queue 200",
+      "count": 3000,
+      "msMedian": 2,
+      "msP95": 4,
+      "msP99": 6,
+      "msMax": 43
+    },
+    {
+      "route": "POST /api/bookings 409",
+      "count": 2000,
+      "msMedian": 7441,
+      "msP95": 7773,
+      "msP99": 7875,
+      "msMax": 9433
+    },
+    {
+      "route": "POST /api/journeys/:id/waitlist 409",
+      "count": 1750,
+      "msMedian": 7225,
+      "msP95": 7471,
+      "msP99": 7523,
+      "msMax": 7526
+    },
+    {
+      "route": "POST /api/payments/webhook 200",
+      "count": 1051,
+      "msMedian": 3964,
+      "msP95": 7476,
+      "msP99": 7853,
+      "msMax": 10404
+    },
+    {
+      "route": "GET /api/waitlist 200",
+      "count": 1032,
+      "msMedian": 5,
+      "msP95": 10,
+      "msP99": 16,
+      "msMax": 23
+    },
+    {
+      "route": "POST /api/bookings 201",
+      "count": 1000,
+      "msMedian": 7083,
+      "msP95": 7928,
+      "msP99": 8816,
+      "msMax": 8944
+    },
+    {
+      "route": "POST /api/bookings/:id/pay 200",
+      "count": 997,
+      "msMedian": 4388,
+      "msP95": 4918,
+      "msP99": 5206,
+      "msMax": 5236
+    },
+    {
+      "route": "POST /api/fake-gateway/pay 200",
+      "count": 997,
+      "msMedian": 0,
+      "msP95": 1,
+      "msP99": 2,
+      "msMax": 4
+    },
+    {
+      "route": "POST /api/journeys/:id/waitlist 201",
+      "count": 250,
+      "msMedian": 12136,
+      "msP95": 12352,
+      "msP99": 12365,
+      "msMax": 12483
+    },
+    {
+      "route": "POST /api/bookings 429",
+      "count": 126,
+      "msMedian": 206,
+      "msP95": 273,
+      "msP99": 273,
+      "msMax": 274
+    },
+    {
+      "route": "GET /api/health 200",
+      "count": 1,
+      "msMedian": 6,
+      "msP95": 6,
+      "msP99": 6,
+      "msMax": 6
+    }
+  ],
+  "peakInFlight": {
+    "all": 2000,
+    "byRoute": {
+      "POST /api/journeys/:id/waitlist": 1883,
+      "POST /api/bookings": 1630,
+      "GET /api/journeys/:id/queue": 587,
+      "POST /api/payments/webhook": 505,
+      "POST /api/bookings/:id/pay": 400,
+      "POST /api/journeys/:id/queue": 8,
+      "GET /api/waitlist": 7,
+      "POST /api/fake-gateway/pay": 2,
+      "GET /api/health": 1
+    }
+  },
+  "bookingsStartedPerSecond": {
+    "fromSecond": 38,
+    "counts": [
+      16,
+      56,
+      104,
+      177,
+      224,
+      207,
+      121,
+      158,
+      310,
+      323,
+      245,
+      176,
+      206,
+      209,
+      86,
+      70,
+      93,
+      159,
+      104,
+      53,
+      24,
+      3,
+      0,
+      1,
+      1
+    ]
+  },
+  "bookingsFinishedPerSecond": {
+    "fromSecond": 38,
+    "counts": [
+      7,
+      41,
+      63,
+      43,
+      18,
+      17,
+      29,
+      43,
+      29,
+      125,
+      116,
+      130,
+      116,
+      198,
+      15,
+      341,
+      383,
+      373,
+      332,
+      296,
+      266,
+      143,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "preQueueOpened": [
+    {
+      "at": "2026-12-09T12:27:02.256Z",
+      "placed": 3000,
+      "ms": 27
+    }
+  ],
+  "admissions": {
+    "rounds": 12,
+    "admitted": 3000,
+    "skipped": 0,
+    "firstAt": "2026-12-09T12:27:02.263Z",
+    "lastAt": "2026-12-09T12:27:15.284Z"
+  },
+  "payments": {
+    "confirmed": 916,
+    "refunded": 135
+  },
+  "otherMessages": {
+    "info payment handled": 1051,
+    "info admissions": 12,
+    "info sweep": 9,
+    "warn PAYMENTS=fake: an in-memory gateway stands in for Razorpay, for load tests only; no money moves": 1,
+    "info listening": 1,
+    "info pre-queue opened": 1
+  }
+}

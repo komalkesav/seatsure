@@ -1,0 +1,232 @@
+{
+  "note": "ms is the API's own time per request (from the request log), without time spent in the network or in k6",
+  "lines": 46790,
+  "notJson": 0,
+  "firstAt": "2026-12-09T12:53:42.467Z",
+  "lastAt": "2026-12-09T12:56:11.512Z",
+  "requests": 45637,
+  "routes": [
+    {
+      "route": "GET /api/journeys/:id/queue 200",
+      "count": 32815,
+      "msMedian": 4,
+      "msP95": 180,
+      "msP99": 894,
+      "msMax": 1172
+    },
+    {
+      "route": "POST /api/journeys/:id/queue 200",
+      "count": 3000,
+      "msMedian": 2,
+      "msP95": 4,
+      "msP99": 6,
+      "msMax": 38
+    },
+    {
+      "route": "POST /api/bookings 409",
+      "count": 2000,
+      "msMedian": 82,
+      "msP95": 3907,
+      "msP99": 4167,
+      "msMax": 4209
+    },
+    {
+      "route": "POST /api/journeys/:id/waitlist 409",
+      "count": 1702,
+      "msMedian": 2078,
+      "msP95": 5014,
+      "msP99": 5056,
+      "msMax": 5072
+    },
+    {
+      "route": "GET /api/waitlist 200",
+      "count": 1492,
+      "msMedian": 6,
+      "msP95": 971,
+      "msP99": 1056,
+      "msMax": 1115
+    },
+    {
+      "route": "POST /api/payments/webhook 200",
+      "count": 1110,
+      "msMedian": 2953,
+      "msP95": 4152,
+      "msP99": 5002,
+      "msMax": 5763
+    },
+    {
+      "route": "POST /api/bookings/:id/pay 200",
+      "count": 1057,
+      "msMedian": 1687,
+      "msP95": 2549,
+      "msP99": 2645,
+      "msMax": 2704
+    },
+    {
+      "route": "POST /api/fake-gateway/pay 200",
+      "count": 1057,
+      "msMedian": 0,
+      "msP95": 1,
+      "msP99": 2,
+      "msMax": 2
+    },
+    {
+      "route": "POST /api/bookings 201",
+      "count": 1000,
+      "msMedian": 2641,
+      "msP95": 3146,
+      "msP99": 3748,
+      "msMax": 3993
+    },
+    {
+      "route": "POST /api/journeys/:id/waitlist 201",
+      "count": 298,
+      "msMedian": 8197,
+      "msP95": 8380,
+      "msP99": 8418,
+      "msMax": 8522
+    },
+    {
+      "route": "POST /api/bookings 429",
+      "count": 105,
+      "msMedian": 118,
+      "msP95": 169,
+      "msP99": 205,
+      "msMax": 205
+    },
+    {
+      "route": "GET /api/health 200",
+      "count": 1,
+      "msMedian": 6,
+      "msP95": 6,
+      "msP99": 6,
+      "msMax": 6
+    }
+  ],
+  "peakInFlight": {
+    "all": 1188,
+    "byRoute": {
+      "POST /api/journeys/:id/waitlist": 761,
+      "GET /api/journeys/:id/queue": 378,
+      "POST /api/bookings": 347,
+      "POST /api/payments/webhook": 226,
+      "POST /api/bookings/:id/pay": 171,
+      "GET /api/waitlist": 129,
+      "POST /api/journeys/:id/queue": 6,
+      "POST /api/fake-gateway/pay": 2,
+      "GET /api/health": 1
+    }
+  },
+  "bookingsStartedPerSecond": {
+    "fromSecond": 38,
+    "counts": [
+      12,
+      43,
+      40,
+      81,
+      88,
+      90,
+      81,
+      94,
+      89,
+      82,
+      34,
+      116,
+      90,
+      103,
+      61,
+      85,
+      112,
+      93,
+      89,
+      82,
+      73,
+      88,
+      76,
+      41,
+      159,
+      87,
+      119,
+      76,
+      119,
+      74,
+      109,
+      68,
+      114,
+      88,
+      105,
+      67,
+      49,
+      28
+    ]
+  },
+  "bookingsFinishedPerSecond": {
+    "fromSecond": 38,
+    "counts": [
+      12,
+      37,
+      45,
+      56,
+      54,
+      31,
+      49,
+      66,
+      42,
+      77,
+      83,
+      90,
+      81,
+      16,
+      120,
+      101,
+      74,
+      144,
+      160,
+      130,
+      170,
+      75,
+      89,
+      0,
+      52,
+      0,
+      36,
+      330,
+      162,
+      79,
+      107,
+      59,
+      141,
+      88,
+      105,
+      67,
+      49,
+      28
+    ]
+  },
+  "preQueueOpened": [
+    {
+      "at": "2026-12-09T12:54:21.575Z",
+      "placed": 3000,
+      "ms": 19
+    }
+  ],
+  "admissions": {
+    "rounds": 30,
+    "admitted": 3000,
+    "skipped": 0,
+    "firstAt": "2026-12-09T12:54:21.579Z",
+    "lastAt": "2026-12-09T12:54:54.971Z"
+  },
+  "payments": {
+    "confirmed": 977,
+    "refunded": 133
+  },
+  "otherMessages": {
+    "info payment handled": 1110,
+    "info admissions": 30,
+    "info sweep": 10,
+    "warn PAYMENTS=fake: an in-memory gateway stands in for Razorpay, for load tests only; no money moves": 1,
+    "info listening": 1,
+    "info pre-queue opened": 1
+  }
+}

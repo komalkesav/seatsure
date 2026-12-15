@@ -1,0 +1,333 @@
+{
+  "profiledSeconds": 150,
+  "sampledMs": 150075,
+  "byArea": [
+    {
+      "name": "node",
+      "ms": 54287,
+      "percent": 36.2
+    },
+    {
+      "name": "writeUtf8String",
+      "ms": 14142,
+      "percent": 9.4
+    },
+    {
+      "name": "router",
+      "ms": 11853,
+      "percent": 7.9
+    },
+    {
+      "name": "(idle)",
+      "ms": 7249,
+      "percent": 4.8
+    },
+    {
+      "name": "express",
+      "ms": 6606,
+      "percent": 4.4
+    },
+    {
+      "name": "writev",
+      "ms": 6253,
+      "percent": 4.2
+    },
+    {
+      "name": "ioredis",
+      "ms": 5724,
+      "percent": 3.8
+    },
+    {
+      "name": "(garbage collector)",
+      "ms": 4656,
+      "percent": 3.1
+    },
+    {
+      "name": "mongodb",
+      "ms": 4286,
+      "percent": 2.9
+    },
+    {
+      "name": "jws",
+      "ms": 2664,
+      "percent": 1.8
+    },
+    {
+      "name": "(program)",
+      "ms": 2479,
+      "percent": 1.7
+    },
+    {
+      "name": "ipaddr.js",
+      "ms": 2245,
+      "percent": 1.5
+    },
+    {
+      "name": "bson",
+      "ms": 1780,
+      "percent": 1.2
+    },
+    {
+      "name": "body-parser",
+      "ms": 1633,
+      "percent": 1.1
+    },
+    {
+      "name": "api/src/auth.ts",
+      "ms": 1572,
+      "percent": 1
+    },
+    {
+      "name": "parseurl",
+      "ms": 1518,
+      "percent": 1
+    },
+    {
+      "name": "raw-body",
+      "ms": 1452,
+      "percent": 1
+    },
+    {
+      "name": "",
+      "ms": 1448,
+      "percent": 1
+    },
+    {
+      "name": "jsonwebtoken",
+      "ms": 1369,
+      "percent": 0.9
+    },
+    {
+      "name": "runMicrotasks",
+      "ms": 1304,
+      "percent": 0.9
+    },
+    {
+      "name": "api/src/routes/queue.ts",
+      "ms": 1198,
+      "percent": 0.8
+    },
+    {
+      "name": "writeBuffer",
+      "ms": 1041,
+      "percent": 0.7
+    },
+    {
+      "name": "pino",
+      "ms": 1028,
+      "percent": 0.7
+    },
+    {
+      "name": "helmet",
+      "ms": 1004,
+      "percent": 0.7
+    },
+    {
+      "name": "api/src/app.ts",
+      "ms": 970,
+      "percent": 0.6
+    }
+  ],
+  "byFunction": [
+    {
+      "name": "createPublicKey node:699",
+      "ms": 15450,
+      "percent": 10.3
+    },
+    {
+      "name": "writeUtf8String (no file):0",
+      "ms": 14142,
+      "percent": 9.4
+    },
+    {
+      "name": "(idle) (no file):0",
+      "ms": 7249,
+      "percent": 4.8
+    },
+    {
+      "name": "writev (no file):0",
+      "ms": 6253,
+      "percent": 4.2
+    },
+    {
+      "name": "(garbage collector) (no file):0",
+      "ms": 4656,
+      "percent": 3.1
+    },
+    {
+      "name": "next router:188",
+      "ms": 3492,
+      "percent": 2.3
+    },
+    {
+      "name": "handle router:149",
+      "ms": 3316,
+      "percent": 2.2
+    },
+    {
+      "name": "writeHead node:351",
+      "ms": 2709,
+      "percent": 1.8
+    },
+    {
+      "name": "(program) (no file):0",
+      "ms": 2479,
+      "percent": 1.7
+    },
+    {
+      "name": "end node:1087",
+      "ms": 1874,
+      "percent": 1.2
+    },
+    {
+      "name": "setHeader node:698",
+      "ms": 1551,
+      "percent": 1
+    },
+    {
+      "name": "handle express:152",
+      "ms": 1540,
+      "percent": 1
+    },
+    {
+      "name": "send express:126",
+      "ms": 1504,
+      "percent": 1
+    },
+    {
+      "name": "_storeHeader node:455",
+      "ms": 1456,
+      "percent": 1
+    },
+    {
+      "name": "(anonymous) (no file):0",
+      "ms": 1442,
+      "percent": 1
+    },
+    {
+      "name": "parseurl parseurl:35",
+      "ms": 1386,
+      "percent": 0.9
+    },
+    {
+      "name": "_addListener node:547",
+      "ms": 1358,
+      "percent": 0.9
+    },
+    {
+      "name": "endReadableNT node:1692",
+      "ms": 1312,
+      "percent": 0.9
+    },
+    {
+      "name": "runMicrotasks (no file):0",
+      "ms": 1304,
+      "percent": 0.9
+    },
+    {
+      "name": "Hmac node:161",
+      "ms": 1277,
+      "percent": 0.9
+    },
+    {
+      "name": "Command ioredis:63",
+      "ms": 1266,
+      "percent": 0.8
+    },
+    {
+      "name": "json express:236",
+      "ms": 1249,
+      "percent": 0.8
+    },
+    {
+      "name": "(anonymous) api/src/routes/queue.ts:2",
+      "ms": 1129,
+      "percent": 0.8
+    },
+    {
+      "name": "(anonymous) api/src/auth.ts:2",
+      "ms": 1080,
+      "percent": 0.7
+    },
+    {
+      "name": "parserOnMessageComplete node:143",
+      "ms": 1074,
+      "percent": 0.7
+    },
+    {
+      "name": "writeBuffer (no file):0",
+      "ms": 1041,
+      "percent": 0.7
+    },
+    {
+      "name": "safeJsonParse jws:14",
+      "ms": 1031,
+      "percent": 0.7
+    },
+    {
+      "name": "sendCommand ioredis:354",
+      "ms": 992,
+      "percent": 0.7
+    },
+    {
+      "name": "(anonymous) api/src/app.ts:2",
+      "ms": 970,
+      "percent": 0.6
+    },
+    {
+      "name": "handleRequest router:142",
+      "ms": 893,
+      "percent": 0.6
+    },
+    {
+      "name": "(anonymous) api/src/ratelimit.ts:21",
+      "ms": 874,
+      "percent": 0.6
+    },
+    {
+      "name": "processTicksAndRejections node:71",
+      "ms": 865,
+      "percent": 0.6
+    },
+    {
+      "name": "read body-parser:45",
+      "ms": 860,
+      "percent": 0.6
+    },
+    {
+      "name": "write_ node:945",
+      "ms": 852,
+      "percent": 0.6
+    },
+    {
+      "name": "mergeParams router:531",
+      "ms": 793,
+      "percent": 0.5
+    },
+    {
+      "name": "_send node:399",
+      "ms": 768,
+      "percent": 0.5
+    },
+    {
+      "name": "emit node:466",
+      "ms": 766,
+      "percent": 0.5
+    },
+    {
+      "name": "(anonymous) ioredis:74",
+      "ms": 765,
+      "percent": 0.5
+    },
+    {
+      "name": "KeyObject node:106",
+      "ms": 743,
+      "percent": 0.5
+    },
+    {
+      "name": "writevGeneric node:121",
+      "ms": 720,
+      "percent": 0.5
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "watchers": 2000,
+  "watching": 2000,
+  "connectErrors": 251,
+  "disconnects": 2000,
+  "resyncs": 0,
+  "gaps": 0,
+  "socketsWithGaps": 0,
+  "watchErrors": 0,
+  "batchesSent": 106,
+  "batchesPerSocket": {
+    "n": 2000,
+    "median": 106,
+    "p95": 106,
+    "p99": 106,
+    "max": 106
+  },
+  "missedDeliveries": 0,
+  "fanOutSpreadMs": {
+    "n": 106,
+    "median": 60,
+    "p95": 138,
+    "p99": 341,
+    "max": 351
+  },
+  "bookingToSeatMapMs": {
+    "note": "socket 0, first hold of each seat, booking createdAt to batch arrival",
+    "n": 1000,
+    "median": 5679,
+    "p95": 7122,
+    "p99": 7392,
+    "max": 7470
+  }
+}

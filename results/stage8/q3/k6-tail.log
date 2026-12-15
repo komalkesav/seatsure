@@ -1,0 +1,53 @@
+﻿{
+  "users_planned": 1500,
+  "arrive_s": 10,
+  "iterations": {
+    "count": 1501,
+    "rate": 43.27940402421068
+  },
+  "dropped_iterations": null,
+  "booked_201": {
+    "count": 1000,
+    "rate": 28.83371354044682
+  },
+  "sold_out_409": {
+    "count": 501,
+    "rate": 14.445690483763856
+  },
+  "not_admitted_403": null,
+  "rate_limited_429": null,
+  "gave_up_waiting": null,
+  "other": null,
+  "queue_wait_ms": {
+    "p(95)": 21386,
+    "p(99)": 23011,
+    "max": 24871,
+    "min": 3014,
+    "med": 12323
+  },
+  "claim_busy_retries": {
+    "count": 628,
+    "rate": 18.107572103400603
+  },
+  "http_reqs": {
+    "count": 8252,
+    "rate": 237.93580413576714
+  },
+  "http_req_failed": {
+    "rate": 0,
+    "passes": 0,
+    "fails": 8252
+  },
+  "http_req_duration_ms": {
+    "med": 2.97795,
+    "p(95)": 31.83307499999999,
+    "p(99)": 63.05660899999992,
+    "max": 167.7548,
+    "min": 0.5047
+  },
+  "vus_max": {
+    "min": 1500,
+    "max": 1500,
+    "value": 1500
+  }
+}

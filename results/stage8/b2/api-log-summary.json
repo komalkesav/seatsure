@@ -1,0 +1,204 @@
+{
+  "note": "ms is the API's own time per request (from the request log), without time spent in the network or in k6",
+  "lines": 38540,
+  "notJson": 0,
+  "firstAt": "2026-12-09T12:18:48.540Z",
+  "lastAt": "2026-12-09T12:20:58.893Z",
+  "requests": 37477,
+  "routes": [
+    {
+      "route": "GET /api/journeys/:id/queue 200",
+      "count": 25398,
+      "msMedian": 3,
+      "msP95": 157,
+      "msP99": 1301,
+      "msMax": 2111
+    },
+    {
+      "route": "POST /api/journeys/:id/queue 200",
+      "count": 3000,
+      "msMedian": 2,
+      "msP95": 4,
+      "msP99": 11,
+      "msMax": 36
+    },
+    {
+      "route": "POST /api/bookings 409",
+      "count": 2000,
+      "msMedian": 7399,
+      "msP95": 8010,
+      "msP99": 8490,
+      "msMax": 8604
+    },
+    {
+      "route": "POST /api/journeys/:id/waitlist 409",
+      "count": 1750,
+      "msMedian": 7593,
+      "msP95": 8166,
+      "msP99": 8412,
+      "msMax": 8438
+    },
+    {
+      "route": "GET /api/waitlist 200",
+      "count": 1044,
+      "msMedian": 5,
+      "msP95": 9,
+      "msP99": 11,
+      "msMax": 14
+    },
+    {
+      "route": "POST /api/payments/webhook 200",
+      "count": 1040,
+      "msMedian": 4176,
+      "msP95": 7678,
+      "msP99": 8810,
+      "msMax": 10828
+    },
+    {
+      "route": "POST /api/bookings 201",
+      "count": 1000,
+      "msMedian": 7002,
+      "msP95": 7731,
+      "msP99": 8477,
+      "msMax": 8508
+    },
+    {
+      "route": "POST /api/bookings/:id/pay 200",
+      "count": 995,
+      "msMedian": 4206,
+      "msP95": 4858,
+      "msP99": 5121,
+      "msMax": 5153
+    },
+    {
+      "route": "POST /api/fake-gateway/pay 200",
+      "count": 995,
+      "msMedian": 0,
+      "msP95": 1,
+      "msP99": 1,
+      "msMax": 7
+    },
+    {
+      "route": "POST /api/journeys/:id/waitlist 201",
+      "count": 250,
+      "msMedian": 12785,
+      "msP95": 12938,
+      "msP99": 12945,
+      "msMax": 12947
+    },
+    {
+      "route": "POST /api/bookings 429",
+      "count": 4,
+      "msMedian": 92,
+      "msP95": 92,
+      "msP99": 92,
+      "msMax": 92
+    },
+    {
+      "route": "GET /api/health 200",
+      "count": 1,
+      "msMedian": 6,
+      "msP95": 6,
+      "msP99": 6,
+      "msMax": 6
+    }
+  ],
+  "peakInFlight": {
+    "all": 2000,
+    "byRoute": {
+      "POST /api/journeys/:id/waitlist": 1840,
+      "POST /api/bookings": 1591,
+      "POST /api/payments/webhook": 525,
+      "GET /api/journeys/:id/queue": 460,
+      "POST /api/bookings/:id/pay": 442,
+      "POST /api/journeys/:id/queue": 6,
+      "GET /api/waitlist": 6,
+      "GET /api/health": 1,
+      "POST /api/fake-gateway/pay": 1
+    }
+  },
+  "bookingsStartedPerSecond": {
+    "fromSecond": 38,
+    "counts": [
+      20,
+      71,
+      131,
+      153,
+      215,
+      116,
+      305,
+      242,
+      175,
+      162,
+      204,
+      218,
+      133,
+      191,
+      275,
+      83,
+      66,
+      73,
+      98,
+      47,
+      21,
+      4,
+      0,
+      1
+    ]
+  },
+  "bookingsFinishedPerSecond": {
+    "fromSecond": 38,
+    "counts": [
+      12,
+      66,
+      46,
+      32,
+      13,
+      25,
+      28,
+      34,
+      63,
+      60,
+      83,
+      87,
+      7,
+      311,
+      401,
+      277,
+      235,
+      259,
+      379,
+      233,
+      112,
+      221,
+      19,
+      1
+    ]
+  },
+  "preQueueOpened": [
+    {
+      "at": "2026-12-09T12:19:27.672Z",
+      "placed": 3000,
+      "ms": 20
+    }
+  ],
+  "admissions": {
+    "rounds": 12,
+    "admitted": 3000,
+    "skipped": 0,
+    "firstAt": "2026-12-09T12:19:27.677Z",
+    "lastAt": "2026-12-09T12:19:40.765Z"
+  },
+  "payments": {
+    "confirmed": 906,
+    "refunded": 134
+  },
+  "otherMessages": {
+    "info payment handled": 1040,
+    "info admissions": 12,
+    "info sweep": 8,
+    "warn PAYMENTS=fake: an in-memory gateway stands in for Razorpay, for load tests only; no money moves": 1,
+    "info listening": 1,
+    "info pre-queue opened": 1
+  }
+}

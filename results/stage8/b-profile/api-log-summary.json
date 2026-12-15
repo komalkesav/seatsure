@@ -1,0 +1,201 @@
+{
+  "note": "ms is the API's own time per request (from the request log), without time spent in the network or in k6",
+  "lines": 38678,
+  "notJson": 0,
+  "firstAt": "2026-12-09T12:56:23.537Z",
+  "lastAt": "2026-12-09T12:58:37.325Z",
+  "requests": 37602,
+  "routes": [
+    {
+      "route": "GET /api/journeys/:id/queue 200",
+      "count": 25367,
+      "msMedian": 3,
+      "msP95": 204,
+      "msP99": 1428,
+      "msMax": 2243
+    },
+    {
+      "route": "POST /api/journeys/:id/queue 200",
+      "count": 3000,
+      "msMedian": 2,
+      "msP95": 4,
+      "msP99": 7,
+      "msMax": 41
+    },
+    {
+      "route": "POST /api/bookings 409",
+      "count": 2000,
+      "msMedian": 7586,
+      "msP95": 8102,
+      "msP99": 8617,
+      "msMax": 9129
+    },
+    {
+      "route": "POST /api/journeys/:id/waitlist 409",
+      "count": 1750,
+      "msMedian": 7342,
+      "msP95": 8090,
+      "msP99": 8147,
+      "msMax": 8195
+    },
+    {
+      "route": "GET /api/waitlist 200",
+      "count": 1072,
+      "msMedian": 5,
+      "msP95": 9,
+      "msP99": 15,
+      "msMax": 25
+    },
+    {
+      "route": "POST /api/payments/webhook 200",
+      "count": 1052,
+      "msMedian": 3947,
+      "msP95": 7718,
+      "msP99": 8936,
+      "msMax": 11169
+    },
+    {
+      "route": "POST /api/bookings 201",
+      "count": 1000,
+      "msMedian": 7703,
+      "msP95": 8114,
+      "msP99": 8789,
+      "msMax": 8839
+    },
+    {
+      "route": "POST /api/bookings/:id/pay 200",
+      "count": 998,
+      "msMedian": 4191,
+      "msP95": 4939,
+      "msP99": 5058,
+      "msMax": 5119
+    },
+    {
+      "route": "POST /api/fake-gateway/pay 200",
+      "count": 998,
+      "msMedian": 0,
+      "msP95": 1,
+      "msP99": 1,
+      "msMax": 6
+    },
+    {
+      "route": "POST /api/journeys/:id/waitlist 201",
+      "count": 250,
+      "msMedian": 12296,
+      "msP95": 12482,
+      "msP99": 12512,
+      "msMax": 12525
+    },
+    {
+      "route": "POST /api/bookings 429",
+      "count": 114,
+      "msMedian": 183,
+      "msP95": 203,
+      "msP99": 1901,
+      "msMax": 1995
+    },
+    {
+      "route": "GET /api/health 200",
+      "count": 1,
+      "msMedian": 8,
+      "msP95": 8,
+      "msP99": 8,
+      "msMax": 8
+    }
+  ],
+  "peakInFlight": {
+    "all": 2000,
+    "byRoute": {
+      "POST /api/journeys/:id/waitlist": 1862,
+      "POST /api/bookings": 1648,
+      "POST /api/payments/webhook": 536,
+      "GET /api/journeys/:id/queue": 476,
+      "POST /api/bookings/:id/pay": 420,
+      "GET /api/waitlist": 7,
+      "POST /api/journeys/:id/queue": 6,
+      "GET /api/health": 1,
+      "POST /api/fake-gateway/pay": 1
+    }
+  },
+  "bookingsStartedPerSecond": {
+    "fromSecond": 38,
+    "counts": [
+      14,
+      64,
+      121,
+      172,
+      150,
+      153,
+      312,
+      208,
+      272,
+      161,
+      222,
+      234,
+      125,
+      100,
+      276,
+      249,
+      100,
+      42,
+      58,
+      50,
+      16,
+      15
+    ]
+  },
+  "bookingsFinishedPerSecond": {
+    "fromSecond": 38,
+    "counts": [
+      7,
+      55,
+      50,
+      32,
+      22,
+      20,
+      12,
+      90,
+      52,
+      68,
+      58,
+      85,
+      11,
+      214,
+      244,
+      414,
+      358,
+      191,
+      326,
+      326,
+      8,
+      365,
+      106
+    ]
+  },
+  "preQueueOpened": [
+    {
+      "at": "2026-12-09T12:57:02.637Z",
+      "placed": 3000,
+      "ms": 21
+    }
+  ],
+  "admissions": {
+    "rounds": 12,
+    "admitted": 3000,
+    "skipped": 0,
+    "firstAt": "2026-12-09T12:57:02.645Z",
+    "lastAt": "2026-12-09T12:57:15.727Z"
+  },
+  "payments": {
+    "confirmed": 931,
+    "refunded": 121
+  },
+  "otherMessages": {
+    "info payment handled": 1052,
+    "info admissions": 12,
+    "info sweep": 9,
+    "warn PAYMENTS=fake: an in-memory gateway stands in for Razorpay, for load tests only; no money moves": 1,
+    "info listening": 1,
+    "info pre-queue opened": 1
+  }
+}

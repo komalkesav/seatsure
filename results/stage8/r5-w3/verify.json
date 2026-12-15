@@ -1,0 +1,167 @@
+﻿{
+  "journeyId": "6b217e07c75234dbd3d8978e",
+  "totalSeats": 1000,
+  "seats": {
+    "held": 1000
+  },
+  "liveBookings": 1000,
+  "paidBookings": 0,
+  "bookings": {
+    "cancelled": 985,
+    "pending_payment": 1000
+  },
+  "checks": [
+    {
+      "invariant": "I1",
+      "what": "seats claimed by more than one live booking",
+      "found": 0,
+      "ok": true
+    },
+    {
+      "invariant": "I1",
+      "what": "held or confirmed seats whose booking is not live or not the holder’s",
+      "found": 0,
+      "ok": true
+    },
+    {
+      "invariant": "I2",
+      "what": "confirmed bookings without a confirmed seat pointing back",
+      "found": 0,
+      "ok": true
+    },
+    {
+      "invariant": "I3",
+      "what": "held + confirmed seats beyond the seats in the journey",
+      "found": 0,
+      "ok": true
+    },
+    {
+      "invariant": "I4",
+      "what": "users with more than one live booking",
+      "found": 0,
+      "ok": true
+    },
+    {
+      "invariant": "I2",
+      "what": "confirmed seats whose booking is not confirmed",
+      "found": 0,
+      "ok": true
+    },
+    {
+      "invariant": "I5",
+      "what": "confirmed bookings with no payment recorded",
+      "found": 0,
+      "ok": true
+    },
+    {
+      "invariant": "I6",
+      "what": "paid bookings neither confirmed nor refunded",
+      "found": 0,
+      "ok": true
+    },
+    {
+      "invariant": "-",
+      "what": "live bookings with no seat pointing to them",
+      "found": 0,
+      "ok": true
+    }
+  ],
+  "claimsPerSecond": {
+    "max": 121,
+    "secondsWithClaims": 75,
+    "series": [
+      2,
+      2,
+      1,
+      1,
+      5,
+      2,
+      9,
+      10,
+      13,
+      10,
+      3,
+      9,
+      5,
+      8,
+      29,
+      21,
+      8,
+      20,
+      19,
+      31,
+      31,
+      47,
+      43,
+      32,
+      62,
+      65,
+      27,
+      60,
+      25,
+      56,
+      47,
+      52,
+      35,
+      21,
+      11,
+      29,
+      18,
+      32,
+      10,
+      24,
+      43,
+      30,
+      15,
+      22,
+      1,
+      2,
+      16,
+      4,
+      2,
+      2,
+      45,
+      33,
+      37,
+      121,
+      32,
+      39,
+      68,
+      60,
+      83,
+      26,
+      27,
+      77,
+      2,
+      47,
+      39,
+      54,
+      29,
+      14,
+      1,
+      54,
+      21,
+      1,
+      1,
+      1,
+      1
+    ]
+  },
+  "indexUse": {
+    "seats": {
+      "journeyId_1_coach_1_number_1": 2,
+      "_id_": 1000,
+      "journeyId_1_class_1_status_1_coach_1_number_1": 1986,
+      "status_1_holdExpiresAt_1": 1061,
+      "bookingId_1": 59
+    },
+    "bookings": {
+      "_id_": 1987,
+      "one_live_booking_per_journey": 0,
+      "userId_1_idempotencyKey_1": 0,
+      "razorpayPaymentId_1": 2,
+      "razorpayOrderId_1": 0,
+      "createdAt_1": 75
+    }
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "note": "Seconds are counted from the first request the API logged (health check excluded). Arrival = log time minus the request's ms.",
+  "requestsLogged": 369458,
+  "k6FailedRequestsByKind": {
+    "EOF": 77,
+    "read tcp 127.0.0.1:port->127.0.0.1:port: wsarecv: An existing connection was forcibly closed by the remote host.": 32
+  },
+  "firstJoins": {
+    "users": 199904,
+    "secondsUntil": {
+      "50%": 118.3,
+      "90%": 261.6,
+      "99%": 280.5,
+      "all": 368.3
+    },
+    "within60s": 53065
+  },
+  "seatsHeld": 1000,
+  "thousandthHoldAnsweredAtS": 66,
+  "lastRequestAtS": 371.9,
+  "afterSoldOut": {
+    "requests": 297185,
+    "byRoute": {
+      "POST /api/journeys/:id/queue 200": 164294,
+      "GET /api/journeys/:id/queue 200": 118284,
+      "POST /api/bookings 403": 8895,
+      "POST /api/bookings 409": 5712
+    },
+    "admissionRounds": 298,
+    "admitted": 71173,
+    "skipped": 110602
+  }
+}

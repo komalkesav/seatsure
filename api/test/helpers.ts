@@ -13,7 +13,7 @@ import { collections, ensureIndexes } from '../src/db';
 import { startLive, type Live } from '../src/live';
 import { queueDeps, type QueueDeps } from '../src/queue';
 import { createRedis, redisKeys, type RedisKeys } from '../src/redis';
-import { FakeGateway } from './fake-gateway';
+import { FakeGateway } from '../src/payments/fake';
 import { FakeOtpSender } from './fake-otp';
 
 export interface TestContext {
@@ -41,6 +41,8 @@ export interface TestAppOptions {
   waitlistCapPercent?: number;
   // Socket.io and the change streams behind it (stage 7).
   live?: boolean;
+  // 'fake': as PAYMENTS=fake runs it (stage 8), with no Razorpay keys.
+  payments?: 'razorpay' | 'fake';
 }
 
 export async function startTestApp(name: string, opts: TestAppOptions = {}): Promise<TestContext> {
@@ -65,8 +67,9 @@ export async function startTestApp(name: string, opts: TestAppOptions = {}): Pro
     LOG_LEVEL: 'silent',
     API_WORKERS: 1,
     PAY_WINDOW_SECONDS: 300,
-    RAZORPAY_KEY_ID: 'rzp_test_fake',
-    RAZORPAY_KEY_SECRET: 'test-key-secret',
+    PAYMENTS: opts.payments ?? 'razorpay',
+    RAZORPAY_KEY_ID: opts.payments === 'fake' ? undefined : 'rzp_test_fake',
+    RAZORPAY_KEY_SECRET: opts.payments === 'fake' ? undefined : 'test-key-secret',
     RAZORPAY_WEBHOOK_SECRET: 'test-webhook-secret',
     REDIS_URL: redisUrl,
     // Each app has its own keys, so test files running side by side never share a queue or a bucket.
@@ -76,6 +79,7 @@ export async function startTestApp(name: string, opts: TestAppOptions = {}): Pro
     TRUST_PROXY: '',
     WAITLIST_CAP_PERCENT: opts.waitlistCapPercent ?? 25,
     LIVE_FLUSH_MS: 250,
+    LIVE_UPDATES: 'on',
   };
   const logger = pino({ level: 'silent' });
   const redis = createRedis(config.REDIS_URL);
