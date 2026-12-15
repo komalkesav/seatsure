@@ -29,6 +29,10 @@ The owner chose on 2026-12-16 to keep stage 9 small: Docker images, Nginx, a com
 - **MongoDB 8.2 instead of 7.x** (MICRO_DESIGN section 1 says 7.x): the tests run on 8.2.6, so production runs the version that was tested. For the owner to confirm.
 - **No registry and no deploy job:** nothing is deployed, so the images are built where they run.
 
+## What CI found
+
+The first CI run failed one API test: "200 users at once for 50 seats" counted 40 cancelled bookings instead of 150. The answers were right (50 holds on 50 different seats, 150 `sold_out`), so no seat was double booked. The cause was in the test setup. Tests that do not ask for Redis were still given a real Redis address, and the Redis client connects lazily, on its first command. On GitHub's machine it connected part-way through the test. From then on the sold-out shortcut answered most losing users from Redis, before they wrote a booking, so fewer cancelled bookings existed. On the owner's PC it never connected in time, so the test passed there. Now those tests get an address where nothing listens, and CI passed. A good interview story: a test that passed on one machine depended on timing it did not control.
+
 ## What can go wrong
 
 - **CI timing.** Some API tests wait on real seconds (admissions per second, sweeper passes). A slow or busy runner can make them flaky.

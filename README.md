@@ -1,5 +1,7 @@
 # SeatSure
 
+[![CI](https://github.com/komalkesav/seatsure/actions/workflows/ci.yml/badge.svg)](https://github.com/komalkesav/seatsure/actions/workflows/ci.yml)
+
 Train ticket booking for the moment bookings open (Tatkal-style), when a crowd goes for the same few seats. A student portfolio project.
 
 The problem it solves:

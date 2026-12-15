@@ -15,9 +15,9 @@ Update this at the end of every stage. A feature goes under "verified" only when
 | 6 | Frontend | Built and tested (2026-12-08); booking from the browser seen, **payment from the browser not done** (owner: "leave it for later"), so the done-when line is not met |
 | 7 | Live updates and waitlist | Built and tested (2026-12-08). Two-window check done; the paid cancel's refund is shown with the fake gateway only, not in Razorpay test mode (results/stage7/two-window.md) |
 | 8 | Full-stack load test and report | Done (2026-12-15): report written from the run files (RESULTS-stage8.md); every verify check passed in every run used; 200,000 users in 60 s not reached on the laptop; the problems the runs found are in Open gaps, not fixed |
-| 9 | CI, containers, AWS | Not started |
+| 9 | CI, containers, AWS | Done as a demo (2026-12-16, owner's choice "No AWS"): Docker images, Nginx, a production compose file and GitHub Actions CI; CI green on pull request #1, including the containers started and smoke-tested through Nginx. **No AWS, no deploy, no HTTPS, no payment on a deployed copy**: the "Deployment on AWS" resume line is cut |
 
-## Open gaps (all stages, as of 2026-12-15)
+## Open gaps (all stages, as of 2026-12-16)
 
 This collects in one place what is still missing or unproven, so nothing is lost between stages. The details and evidence are in each stage's log below. When a gap closes, remove it here and record the evidence in the log of the stage that closed it.
 
@@ -33,7 +33,8 @@ Payment and money:
 
 Never run, never measured, or not reached:
 - **200,000 users in 60 s** (stages 3 and 8): not reached on the laptop. With k6 on the same PC, 33,647 to 53,065 users' first joins reached the API in the first 60 s (stage 8). Stage 8's own done-when line (report what was reached) is met; the target needs at least a separate machine for k6.
-- `docker-compose.yml` has never been run (no Docker) (stage 3).
+- The development `docker-compose.yml` (databases only) has never been run. The production `docker-compose.prod.yml` runs only in GitHub Actions, never on this PC (no Docker) or a server (stage 9).
+- **No deployment** (owner, 2026-12-16: "No AWS"): no EC2, no deploy workflow, no HTTPS, no Razorpay webhook pointing at a public address, no payment on a deployed copy (stage 9).
 - Cluster mode: a worker restarting, Ctrl+C shutdown and the opener in the primary have never been seen (stages 3 and 5b). Admission rounds in the primary were seen in the stage 8 rush (r5-w3, r6-w3). Live updates start only with `API_WORKERS=1`; more processes need the Socket.io Redis adapter (stage 7).
 - `maxPoolSize` is the driver default (100), not sized from a measurement (stage 3). In stage 8's B runs the pool was full at some point (104 connections open after each run).
 - Live updates were measured in scenario B with up to 2,000 open maps, not during the 200,000-user rush (stage 8).
@@ -77,10 +78,10 @@ The SeatSure bullets on the resume, in plain words, and the evidence needed befo
 | Confirming a booking only after payment is verified | Stage 4 done | Signature and webhook tests (done). One test-mode payment: **skipped**, so this rests on tests with a fake gateway; real test orders were created, no real payment confirmed |
 | Moving the waitlist up after a cancellation | Stage 7 done | Waitlist tests (done, `api/test/waitlist.test.ts`) and the two-window check: Alice cancelled, Bob was offered her seat (done). Refund of a paid cancel: fake gateway only |
 | Showing live seat availability | Stage 7 done | Two-window check (done, `results/stage7/two-window.md`): on one laptop over loopback, the other tab showed a booking 106 to 202 ms after it was sent, 10 samples. Stage 8: with 500 and 2,000 open seat maps during scenario B, every map got every batch with no gaps; first to last map, median 17 to 18 ms and 59 to 64 ms (one laptop, Node clients, not browsers) |
-| Automatic tests on every change | Stage 9 done | Green CI run |
-| Deployment on AWS | Stage 9 done | Reachable URL |
+| Automatic tests on every change | Stage 9 done | **True** (2026-12-16): GitHub Actions runs typecheck, lint, the API and web tests, both builds, and the containers with a smoke test through Nginx on every pull request and push to `main`. Green on pull request #1: https://github.com/komalkesav/seatsure/actions/runs/49621323141 |
+| ~~Deployment on AWS~~ | Stage 9 done | **Cut** (owner, 2026-12-16: "No AWS"). Nothing is deployed; do not put this line on the resume |
 
-Skills on the resume that this project must really use: MongoDB, Redis, Express.js, React, Node.js, JWT, WebSockets, Socket.io, Razorpay API, Jest, Docker, Docker Compose, GitHub Actions, CI/CD, Nginx, AWS EC2. k6 was used in stage 3 (scenario A), so it can now be added.
+Skills on the resume that this project must really use: MongoDB, Redis, Express.js, React, Node.js, JWT, WebSockets, Socket.io, Razorpay API, Jest, Docker, Docker Compose, GitHub Actions, CI, Nginx. k6 was used in stages 3 and 8, so it can be added. **AWS EC2 and "CD" are cut:** nothing is deployed (stage 9). Docker and Nginx are used only in CI (the images are built and run there), not on a server.
 
 ## Per stage log
 
@@ -447,7 +448,56 @@ For the owner to confirm:
 
 Open problems: see the new entries in Open gaps (sold-out exit, sold-out flag under a backlog, waiting on MongoDB, JWT key parsing, one process refusing connections, check-ins lost under overload, the admission-rate default, the load generator's limits).
 
-### Next: decide on the stage 8 problems, then stage 9
+### Stage 9 (2026-12-15 to 2026-12-16)
+
+Scope: the owner chose a demo version ("No AWS") over the full stage: Docker, Nginx, compose and GitHub Actions CI only. So STAGES.md's done-when lines on a deploy from Actions, a reachable URL and a test-mode payment on the deployed copy are **not met**, and the "Deployment on AWS" resume line is cut. The repo is now on GitHub: https://github.com/komalkesav/seatsure (public), pushed with the owner's yes after a scan of every commit found no keys (`.env`, `keys/`, `.pem` and `.csv` files were never committed; only the tests' placeholder secrets matched).
+
+Environment: still no Docker on the owner's PC (`docker --version`: not found), so every container step ran only in GitHub Actions (ubuntu-24.04 runners). Locally only typecheck, lint and the API build ran, to keep the PC free for stage 8's runs and light on memory.
+
+Done and verified:
+- **CI green on pull request #1** (run https://github.com/komalkesav/seatsure/actions/runs/49621323141, commit d93fd07): both jobs passed.
+  - `checks`: `npm ci`, typecheck, lint, the API tests (Jest against mongodb-memory-server's replica set and a Redis 7.4 service container), the web tests (Vitest), the API build and the page build.
+  - `containers`: builds both images, starts `docker-compose.prod.yml` (MongoDB 8.2 as a one-node replica set set up by `deploy/mongo-init.js`, Redis 7.4, the API, Nginx), seeds a journey from inside the API container (`node dist/scripts/seed.js`), and runs `scripts/smoke.ts` through Nginx. The smoke test passed in all three runs on the pull request: the page, health, the seat list answered gzipped, register and login, a WebSocket-only Socket.io connection through Nginx answering `watch`, a booking (201, held) that arrived as a live batch, its cancel, and the webhook refusing an unsigned call (503: no Razorpay keys in CI).
+- The run before the fix showed 107 API tests (106 passed). The green run's own counts are in its log, which GitHub shows only to signed-in users; every step passed.
+- **A test that failed in CI, fixed** (`api/test/helpers.ts`): "200 users at once for 50 seats" counted 40 cancelled bookings instead of 150. The answers and holds were right (50 holds on 50 seats, 150 `sold_out`). Cause: tests that do not ask for Redis still got a real Redis address, and the lazy client connected on its first command part-way through the test, so the sold-out shortcut turned most losers away before they wrote a booking. That depends on the machine's speed: it never happened on this PC (stage 7: 3 runs in a row). Such tests now get an address where nothing listens. The next CI run passed. The claim code did not change.
+- API image: TypeScript compiled with `tsc` (`api/tsconfig.build.json`, new `build` script), runtime packages only, user `node`. Page image: Vite build in `nginxinc/nginx-unprivileged` (runs as non-root, listens on 8080). Both multi-stage.
+- Locally: `tsc -p .`, `tsc -p api/tsconfig.build.json` and `eslint .` clean after merging stage 8.
+
+Done, not verified:
+- Image sizes are printed by CI but not read (logs need a GitHub login).
+- Nginx finding a replaced API container by DNS (`resolver 127.0.0.11`, 10 s): written, not tried; CI starts each container once.
+- Nginx's long cache for `/assets/` and `no-cache` for `index.html`: written, not checked.
+- `restart: unless-stopped` and the healthchecks after a crash: not tried.
+
+Not done (owner's choice, 2026-12-16):
+- AWS EC2, a deploy workflow, a reachable URL, HTTPS, the Razorpay webhook pointing at a public address, a test-mode payment on a deployed copy. STAGES.md's second and third done-when lines are not met.
+
+Evidence files: `.github/workflows/ci.yml`, `docker-compose.prod.yml`, `api/Dockerfile`, `web/Dockerfile`, `web/nginx.conf`, `deploy/mongo-init.js`, `scripts/smoke.ts`, the CI runs on pull request #1 (GitHub Actions), `docs/notes/stage-9.md`.
+
+Decisions changed (with the owner's OK):
+- Stage 9 cut to a demo with no AWS (owner, 2026-12-16).
+
+For the owner to confirm:
+- MongoDB **8.2** in the production compose (MICRO_DESIGN section 1 says the 7.x image), because the tests run on 8.2.6.
+- `nginxinc/nginx-unprivileged` (NGINX's own image) instead of the plain `nginx` image, for MICRO_DESIGN section 13's "non-root".
+- Behind Nginx the API uses `TRUST_PROXY=1` (one hop), not `loopback`: Nginx is another container, not the same host. Nginx overwrites `X-Forwarded-For` with the address it saw.
+- The production compose forces `LIVE_UPDATES=on`, `API_WORKERS=1` and its own database addresses over `.env`.
+- The test helper change above (tests without the `redis` option get an unreachable Redis).
+- Lint now ignores every `dist/` folder (`**/dist/`), since the API build writes `api/dist`.
+
+Open problems:
+- **No HTTPS** anywhere in the container setup.
+- MongoDB and Redis run without passwords; only the compose network reaches them.
+- The images use floating minor tags (`node:22-trixie-slim`, `mongo:8.2`, `redis:7.4`, `nginx-unprivileged:1.30-alpine`), so a rebuild can pick up a newer patch.
+- The Claude desktop app cannot follow the pull request's checks without the `gh` CLI; CI was read through GitHub's public API.
+
+### Next: the project is complete as built
+
+Stopped 2026-12-16 at the end of stage 9 (the last stage). Pull request #1 (stage 9) is open with CI green; merging it is the owner's call. Then `main` on GitHub has everything.
+
+Still open if the owner wants more: stage 6's browser payment (steps in `docs/notes/stage-6.md`, "Still to do"; in Checkout choose Cards), the stage 8 problems in Open gaps, and a deployment (the plan written at the start of stage 9 used EC2 in Mumbai, an Elastic IP, a GHCR image push and SSH from Actions).
+
+### End of stage 8
 
 Stopped 2026-12-15 at the end of stage 8. Everything Claude started for the runs was stopped (local database, API, k6, watchers); the local database is thrown away on stop. Committed locally on `main` with the owner's OK; not pushed.
 
@@ -455,7 +505,7 @@ For the owner to decide (each in Open gaps, "Found by the stage 8 runs"): the qu
 
 Still open from earlier stages, when the owner wants: stage 6's browser payment (steps in `docs/notes/stage-6.md`, "Still to do"; in Checkout choose Cards).
 
-Then stage 9 (CI, containers, AWS), in its own session (CLAUDE.md: one stage per session).
+Stage 9 followed in its own session (above).
 
 To run a stage 8 run again: `npm.cmd run db:local`, Memurai running as a service, then for example `powershell -File loadtest/run-stage8.ps1 -Label b4 -OpensInS 40 -HoldSeconds 30 -PayWindowSeconds 30` (scenario B) and `node loadtest/summarize-stage8.mjs`. A run folder must not exist yet. Keep other heavy work off the PC while it runs.
 
