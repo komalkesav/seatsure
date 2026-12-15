@@ -1,0 +1,21 @@
+{
+  "note": "Seconds are counted from the first request the API logged (health check excluded). Arrival = log time minus the request's ms.",
+  "requestsLogged": 292173,
+  "k6FailedRequestsByKind": {
+    "dial tcp 127.0.0.1:port: connectex: No connection could be made because the target machine actively refused it.": 11708
+  },
+  "firstJoins": {
+    "users": 199915,
+    "secondsUntil": {
+      "50%": 163.5,
+      "90%": 280.3,
+      "99%": 319.2,
+      "all": 367.8
+    },
+    "within60s": 35196
+  },
+  "seatsHeld": 29,
+  "thousandthHoldAnsweredAtS": null,
+  "lastRequestAtS": 386.3,
+  "afterSoldOut": null
+}

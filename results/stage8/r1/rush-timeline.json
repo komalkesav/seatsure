@@ -1,0 +1,24 @@
+{
+  "note": "Seconds are counted from the first request the API logged (health check excluded). Arrival = log time minus the request's ms.",
+  "requestsLogged": 286307,
+  "k6FailedRequestsByKind": {
+    "dial tcp 127.0.0.1:port: connectex: No connection could be made because the target machine actively refused it.": 100408,
+    "read tcp 127.0.0.1:port->127.0.0.1:port: wsarecv: An existing connection was forcibly closed by the remote host.": 159,
+    "request timeout": 88,
+    "read tcp 127.0.0.1:port->127.0.0.1:port: wsarecv: An established connection was aborted by the software in your host machine.": 7
+  },
+  "firstJoins": {
+    "users": 185340,
+    "secondsUntil": {
+      "50%": 163.9,
+      "90%": 304.1,
+      "99%": 341.6,
+      "all": 382
+    },
+    "within60s": 33647
+  },
+  "seatsHeld": 190,
+  "thousandthHoldAnsweredAtS": null,
+  "lastRequestAtS": 386.4,
+  "afterSoldOut": null
+}

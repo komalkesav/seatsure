@@ -60,6 +60,8 @@ services:
       PORT: "4000"
       # Live seat updates run only in a single process (MICRO_DESIGN section 9).
       API_WORKERS: "1"
+      # Whatever a load test left in .env: the smoke test needs live updates.
+      LIVE_UPDATES: "on"
       # Requests arrive through exactly one proxy, Nginx (web/nginx.conf).
       TRUST_PROXY: "1"
     depends_on:

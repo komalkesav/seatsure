@@ -14,16 +14,15 @@ Update this at the end of every stage. A feature goes under "verified" only when
 | 5b | Fairer opening (shuffled pre-queue) and verified accounts (email OTP, demo mode) | Done and verified by tests (2026-12-07); the email code is a demo that verifies nothing |
 | 6 | Frontend | Built and tested (2026-12-08); booking from the browser seen, **payment from the browser not done** (owner: "leave it for later"), so the done-when line is not met |
 | 7 | Live updates and waitlist | Built and tested (2026-12-08). Two-window check done; the paid cancel's refund is shown with the fake gateway only, not in Razorpay test mode (results/stage7/two-window.md) |
-| 8 | Full-stack load test and report | Not started |
+| 8 | Full-stack load test and report | Done (2026-12-15): report written from the run files (RESULTS-stage8.md); every verify check passed in every run used; 200,000 users in 60 s not reached on the laptop; the problems the runs found are in Open gaps, not fixed |
 | 9 | CI, containers, AWS | Not started |
 
-## Open gaps (all stages, as of 2026-12-08)
+## Open gaps (all stages, as of 2026-12-15)
 
 This collects in one place what is still missing or unproven, so nothing is lost between stages. The details and evidence are in each stage's log below. When a gap closes, remove it here and record the evidence in the log of the stage that closed it.
 
 Holding back a stage's done-when line:
 - **Stage 6: a payment from the browser** (owner: "leave it for later"). The steps are in `docs/notes/stage-6.md`, "Still to do": in Checkout choose Cards, not the UPI QR. Doing this also unblocks the real test-mode payment (stage 4), the after-payment page states (stage 6) and the test-mode refund for a paid cancel (stage 7: cancel that booking in the browser).
-- Stage 3: 200,000 attempts in 60 s. The owner moved it to stage 8.
 
 Payment and money:
 - Confirming from a real Razorpay webhook or Checkout callback: tested only with the fake gateway and signed test events (stage 4).
@@ -32,12 +31,22 @@ Payment and money:
 - No reconciliation for a captured payment that nothing confirmed (stage 4).
 - If the server crashes in the middle of a paid cancel, it is repaired only when the user cancels again. The sweeper does not look for it (stage 7).
 
-Never run or never measured (most belong to stage 8):
+Never run, never measured, or not reached:
+- **200,000 users in 60 s** (stages 3 and 8): not reached on the laptop. With k6 on the same PC, 33,647 to 53,065 users' first joins reached the API in the first 60 s (stage 8). Stage 8's own done-when line (report what was reached) is met; the target needs at least a separate machine for k6.
 - `docker-compose.yml` has never been run (no Docker) (stage 3).
-- Cluster mode has never been seen working: a worker restarting, Ctrl+C shutdown, and the admission worker and opener in the primary (stages 3, 5 and 5b). Live updates start only with `API_WORKERS=1`; more processes need the Socket.io Redis adapter (stage 7).
-- k6 scenario Q has not been run since tokens started carrying `emailVerified` (stage 5b).
-- Not measured: how long the opener's Redis write takes for a large pre-queue (5b), the API's CPU per request (no profile, and only 3 workers measured, stage 3), Memurai's CPU (stage 5), and change streams and batches under a rush or with many open seat maps (stage 7).
-- `maxPoolSize` is the driver default, not sized from a measurement (stage 3).
+- Cluster mode: a worker restarting, Ctrl+C shutdown and the opener in the primary have never been seen (stages 3 and 5b). Admission rounds in the primary were seen in the stage 8 rush (r5-w3, r6-w3). Live updates start only with `API_WORKERS=1`; more processes need the Socket.io Redis adapter (stage 7).
+- `maxPoolSize` is the driver default (100), not sized from a measurement (stage 3). In stage 8's B runs the pool was full at some point (104 connections open after each run).
+- Live updates were measured in scenario B with up to 2,000 open maps, not during the 200,000-user rush (stage 8).
+
+Found by the stage 8 runs, not fixed (owner: complete the project first, then decide; details in RESULTS-stage8.md, "Problems the runs showed"):
+- **The queue has no sold-out exit.** After the train sells out, the queue keeps admitting and answering check-ins and never says "sold out": 80% and 86% of the rush's requests came after the 1,000th seat was held (r5-w3, r6-w3). A fix touches the queue and needs tests first.
+- **The sold-out flag misses under a backlog:** at 250 admissions a second, 1,397 to 1,529 of 2,000 sold-out users still went through a MongoDB claim (B).
+- **MongoDB routes wait at 250 admissions a second:** bookings about 7 s, "start payment" about 4 s, API idle 60%. Pool full and 4,300 to 5,987 write conflicts per B run; which one costs the time is not measured. Next: measure the pool's wait and mongod's slow operations, then try spreading claims across coaches or sizing the pool (PERFORMANCE rule 9), with runs before and after.
+- **`ADMIT_PER_SECOND=250`** came from stage 3's claim-only run (a4). With the whole flow on the laptop: 250 gave bookings of about 7 s, 100 gave 2.3 and 2.6 s, 50 gave 21 ms. The default is the owner's call.
+- **JWT verification** parses the secret as a key on every request (`createPublicKey`: 2.4% of API time in B, 10.3% in the rush profile). Passing a `KeyObject` would skip it.
+- **One API process is not enough for the rush** (refused connections, admission rounds every 1.97 to 2.60 s, Redis timeouts); three workers did better but cannot run live updates yet.
+- **Users lose their place when check-ins are late** (more than 30 s apart under overload).
+- **The opener blocks Redis for about 0.9 s** with 200,000 users in the pre-queue (one placing script).
 
 Built, but with no test or not seen in the browser:
 - API: the journey list and my bookings for a user who has bookings (stage 3), the sold-out flag after the sweeper frees a hold (stage 5), change-stream error, restart and `resync` (stage 7), the `waitlistJoin` rate rule (stage 7), and the sweeper's waitlist backstop (stage 7).
@@ -63,11 +72,11 @@ The SeatSure bullets on the resume, in plain words, and the evidence needed befo
 |---|---|---|
 | A booking app for the moment bookings open, when a crowd goes for the same few seats | Stage 6 done | Working app, notes (stage 6: register, verify, queue, book, cancel seen in the browser; a payment from the browser **not yet**) |
 | Tested a basic version first under heavy load and found it sold the same seat to many people | Already true | harness/RESULTS.md |
-| Waiting queue and bot blocking to control the rush | Stage 5 done | Stage 5 tests and runs (done): with the queue, claims held at 50 a second against 150 arriving, on the owner's laptop. Bot blocking stops floods and naive scripts only (notes, stage 5) |
+| Waiting queue and bot blocking to control the rush | Stage 5 done | Stage 5 tests and runs (done): with the queue, claims held at 50 a second against 150 arriving, on the owner's laptop. Bot blocking stops floods and naive scripts only (notes, stage 5). Stage 8: about 200,000 users went through the queue and 1,000 seats were held with no double booking (three workers, one laptop); 200,000 in 60 s was not reached |
 | Holding each seat while the user pays | Stage 3 and 4 done | Stage 3 tests and run |
 | Confirming a booking only after payment is verified | Stage 4 done | Signature and webhook tests (done). One test-mode payment: **skipped**, so this rests on tests with a fake gateway; real test orders were created, no real payment confirmed |
 | Moving the waitlist up after a cancellation | Stage 7 done | Waitlist tests (done, `api/test/waitlist.test.ts`) and the two-window check: Alice cancelled, Bob was offered her seat (done). Refund of a paid cancel: fake gateway only |
-| Showing live seat availability | Stage 7 done | Two-window check (done, `results/stage7/two-window.md`): on one laptop over loopback, the other tab showed a booking 106 to 202 ms after it was sent, 10 samples. Not measured under a rush or with many watchers |
+| Showing live seat availability | Stage 7 done | Two-window check (done, `results/stage7/two-window.md`): on one laptop over loopback, the other tab showed a booking 106 to 202 ms after it was sent, 10 samples. Stage 8: with 500 and 2,000 open seat maps during scenario B, every map got every batch with no gaps; first to last map, median 17 to 18 ms and 59 to 64 ms (one laptop, Node clients, not browsers) |
 | Automatic tests on every change | Stage 9 done | Green CI run |
 | Deployment on AWS | Stage 9 done | Reachable URL |
 
@@ -392,13 +401,63 @@ Open problems:
 - Jest prints "Jest did not exit one second after the test run" after `live.test.ts`; it exits by itself, and `--detectOpenHandles` showed nothing.
 - The register rate limit (10 per address) stopped the timing script after 10 users; run 2 has 10 samples, not 20.
 
-### Next: stage 6 payment step, then stage 8
+### Stage 8 (2026-12-09 to 2026-12-15)
 
-Stopped 2026-12-08 at the end of stage 7. The Terminal tabs Claude started (database, API, web) were stopped; the local database is thrown away on stop.
+Owner's go-ahead for the plan: "Go ahead" (2026-12-09). The session stopped on 2026-12-09 at about 19:22 on a Claude billing error, not a project failure; it was picked up on 2026-12-15 (owner: "complete the project first, we'll see about the rest later"). Where it stands: the report is written from the run files (`RESULTS-stage8.md`); every verify check passed after every run used; 200,000 users in 60 s was not reached on the laptop; the problems the runs showed are listed below and in Open gaps, none fixed.
 
-Still open from earlier stages, when the owner wants: stage 6's browser payment (steps in `docs/notes/stage-6.md`, "Still to do"; in Checkout choose Cards). Once a booking is paid from the browser, cancelling it there would also show the test-mode refund that stage 7 could only test with the fake gateway.
+Environment: Docker still missing, so `npm.cmd run db:local` (mongod 8.2.6, one-node replica set) and Memurai 4.1.2 as before. k6 1.2.3. Everything on the owner's laptop (i5-10210U, 4 cores, 8 threads, 7.8 GB RAM), with the Claude app and Chrome open.
 
-Then stage 8 (full-stack load test and report), in a fresh session (CLAUDE.md: one stage per session).
+Done and verified:
+- **Fake payments for load tests** (`PAYMENTS=fake`, `api/src/payments/fake.ts`, `api/src/routes/fake-gateway.ts`): 10 tests in `api/test/fake-payments.test.ts`, 8 of them seen failing before the code. Config refuses fake mode with Razorpay keys set, without a webhook secret, or with `API_WORKERS` above 1; it is off unless asked for; book, start payment, pay on the fake gateway, signed webhook, confirmed; a payment for a lost hold is refunded once; an unknown order gets 404; the route does not exist without fake mode.
+- **`LIVE_UPDATES=off`** skips Socket.io and the change stream: used in b-liveoff-1 and -2 (the listening log says `live: off`).
+- **Verifier payment checks** (`scripts/verify.ts`): confirmed seats whose booking is not confirmed (I2), confirmed bookings without a payment id (I5), paid bookings in any state but confirmed or refunded (I6), and the count of paid bookings. Ran after every run; paid bookings equalled the payments k6 made in every B run.
+- **Scenario Q again** with `emailVerified` tokens (q3, q4): same outcome as stage 5 (1,000 booked, 501 sold out, claims at most 50 a second).
+- **Scenario B** (`loadtest/scenario-b.js`), 16 runs: b1 to b3; live off ×2; 500 seat maps ×4; 2,000 seat maps ×4; 100 admissions a second ×2; profiled ×1. Every verify check passed in all 16.
+- **The cost of live updates**, measured (closes the stage 7 gap): 1.2 to 2.3 s of API CPU and 2.5 to 4.0 s of mongod CPU per B run; 2,000 open maps cost 96 to 112 MB more API memory at peak; every map got every batch, no gaps; spread from first to last map: median 17 to 18 ms (500) and 59 to 64 ms (2,000).
+- **The API's CPU**, measured and profiled (closes the stage 3 gap): 1.9 ms per request in b1 to b3, 1.2 to 1.3 ms in the one-process rush and 1.9 ms with three workers (all routes together); profiles in `results/stage8/b-profile/` and `r-profile/`.
+- **Memurai's CPU**, measured in every run (closes the stage 5 gap): 8.2 to 8.5 s in b1 to b3, 64.6 to 117.4 s in the rush runs.
+- **The rush**: 7 runs of 200,000 users planned over 60 s (r1, r2, r7, r8 and r-profile with one process; r5-w3 and r6-w3 with three workers). No seat sold twice and every verify check passed in all 7. With three workers the 1,000 seats sold out (at 66.0 and 48.5 s after the first request) while 199,904 and 199,953 users went through the queue; mongod used 37.5 and 38.9 s of CPU (stage 3's a5, without the queue: 155.1 s for 34,089 attempts). With one process the train did not sell out before users gave up (29 to 660 seats).
+- **The opener**: 10,000, 50,000 and 200,000 users in the pre-queue, 3 times each (`results/stage8/opener-bench/`): at 200,000 the opening took 1,296 to 1,353 ms in all, of which the placing script 898 to 922 ms (closes the stage 5b gap). In the B runs the opener placed 3,000 users in 20 to 22 ms.
+- **Admission rounds with 3 workers** ran in the rush (r5-w3, r6-w3), with the primary doing the rounds.
+
+Done, not verified:
+- The seat-map delay "from the booking's answer to the seat changing on a map" has 4 runs (b-w500-3, -4, b-w2000-3, -4); the first two runs of each group measured from `createdAt` instead, which mostly counted the slow claim.
+- `loadtest/rush-timeline.mjs` and `loadtest/summarize-stage8.mjs` are checked only by reading their output against the run files by hand.
+
+Not done:
+- **200,000 users in 60 s at the server.** With k6 on the same laptop, 33,647 to 53,065 users' first joins reached the API in the first 60 s; all of them took 305 to 382 s. k6 itself was a limit: it used about as much CPU as the API, requests waited inside it for a median of 119 to 165 s, and with 20 requests in flight per VU and three workers it crashed (r3-w3, r4-w3). STAGES.md asks to report what was reached, which `RESULTS-stage8.md` does; the 200,000-in-60-s line itself is not met.
+- **The problems the runs showed were not fixed** (owner: complete the project first). Each is in Open gaps.
+- Cluster mode is still not seen restarting a worker or shutting down on Ctrl+C, and the opener has not run in the primary (the rush had no timed opening).
+- A front-loaded arrival curve on its own: not run. B's timed opening puts everyone at the door at the opening second, which is the burst the queue sees; arrivals into the pre-queue were evenly spread over 20 s.
+- A separate machine for k6: none available.
+
+Evidence files: `RESULTS-stage8.md`, `results/stage8/` (one folder per run, `summary.md`, `summary.json`, `opener-bench/`), `loadtest/` (scenario B, run script, watchers, profiler, summaries), `api/test/fake-payments.test.ts`, `docs/notes/stage-8.md`.
+
+Final runs: (2026-12-15, after the last code change) API `npm.cmd test`: 107 of 107 passed (13 suites). `npm.cmd run typecheck`: clean. `npm.cmd run lint` first failed because eslint also scanned a stage 9 git worktree under `.claude/worktrees/` ("multiple candidate TSConfigRootDirs"); with `.claude/` added to the eslint ignores it is clean. Web tests not rerun: nothing in `web/` changed.
+
+Decisions changed (with the owner's OK): none. No new dependency (`socket.io-client`, used by the watchers, was already a dev dependency since stage 7).
+
+For the owner to confirm:
+- `PAYMENTS` and `LIVE_UPDATES` are new settings (in `.env.example`). Both default to the normal behaviour (`razorpay`, `on`).
+- The fake gateway moved from `api/test/fake-gateway.ts` to `api/src/payments/fake.ts` (git mv), because the API itself now uses it in fake mode.
+- `POST /api/bookings/:id/pay` now needs only a gateway (Razorpay keys or fake mode); `/verify` still needs `RAZORPAY_KEY_SECRET`.
+- The opener logs how long it took (`placed`, `ms`).
+- Large raw run files (`*.full.log`, `*.cpuprofile`) are git-ignored; each run folder keeps small extracts.
+- `.claude/worktrees/` and `.claude/settings.local.json` are git-ignored, and eslint ignores `.claude/` (Claude Code's worktrees and local settings, never project code).
+
+Open problems: see the new entries in Open gaps (sold-out exit, sold-out flag under a backlog, waiting on MongoDB, JWT key parsing, one process refusing connections, check-ins lost under overload, the admission-rate default, the load generator's limits).
+
+### Next: decide on the stage 8 problems, then stage 9
+
+Stopped 2026-12-15 at the end of stage 8. Everything Claude started for the runs was stopped (local database, API, k6, watchers); the local database is thrown away on stop. Committed locally on `main` with the owner's OK; not pushed.
+
+For the owner to decide (each in Open gaps, "Found by the stage 8 runs"): the queue's sold-out exit, the sold-out flag under a backlog, finding where MongoDB routes wait (pool or write conflicts) and then spreading claims or sizing the pool, the `ADMIT_PER_SECOND` default, and passing the JWT secret as a `KeyObject`. Fixes that touch seats or the queue need tests first and runs before and after.
+
+Still open from earlier stages, when the owner wants: stage 6's browser payment (steps in `docs/notes/stage-6.md`, "Still to do"; in Checkout choose Cards).
+
+Then stage 9 (CI, containers, AWS), in its own session (CLAUDE.md: one stage per session).
+
+To run a stage 8 run again: `npm.cmd run db:local`, Memurai running as a service, then for example `powershell -File loadtest/run-stage8.ps1 -Label b4 -OpensInS 40 -HoldSeconds 30 -PayWindowSeconds 30` (scenario B) and `node loadtest/summarize-stage8.mjs`. A run folder must not exist yet. Keep other heavy work off the PC while it runs.
 
 To try the waitlist by hand: `npm.cmd run seed -- --coaches 1 --per-coach 4` makes a 4-seat train (waitlist cap 1). Book the 4 seats with other users, join the waitlist as one more, then cancel one of the bookings.
 

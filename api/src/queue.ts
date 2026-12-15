@@ -275,8 +275,11 @@ export function startAdmissions(q: QueueDeps, perSecond: number, logger: Logger)
     try {
       for (const journeyId of await q.redis.smembers(q.keys.preQueues())) {
         const journey = await q.journey(new ObjectId(journeyId));
+        const started = performance.now();
         const placed = await openPreQueue(q, journeyId, journey?.opensAt ?? 0);
-        if (placed) logger.info({ journeyId, placed }, placed > 0 ? 'pre-queue opened' : 'pre-queue changed while drawing; next round tries again');
+        // ms: read, shuffle and write together; Redis answers nobody else during the write (stage 8 measures it).
+        const ms = Math.round(performance.now() - started);
+        if (placed) logger.info({ journeyId, placed, ms }, placed > 0 ? 'pre-queue opened' : 'pre-queue changed while drawing; next round tries again');
       }
       for (const journeyId of await q.redis.smembers(q.keys.queues())) {
         const out = await admitOnce(q, journeyId, perSecond);

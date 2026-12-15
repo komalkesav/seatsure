@@ -1,5 +1,5 @@
-// Reads MongoDB after a run and checks invariants I1 to I4 (docs/ARCHITECTURE.md)
-// for one journey. Prints the counts and a pass/fail table; exits 1 on a failure.
+// Reads MongoDB after a run and checks invariants I1 to I4, and the payment
+// side of I2, I5 and I6 (docs/ARCHITECTURE.md), for one journey. Prints the counts and a pass/fail table; exits 1 on a failure.
 // Usage: npm run verify -- [journeyId] [--json]
 import { MongoClient, ObjectId, type Db } from 'mongodb';
 import { collections } from '../api/src/db';
@@ -43,6 +43,8 @@ async function main(): Promise<void> {
     );
     const totalSeats = await seats.countDocuments({ journeyId });
     const liveBookings = await bookings.countDocuments({ journeyId, active: true });
+    // To compare with the payments the load generator made.
+    const paidBookings = await bookings.countDocuments({ journeyId, razorpayPaymentId: { $type: 'string' } });
     const taken = (seatCounts.held ?? 0) + (seatCounts.confirmed ?? 0);
 
     const checks: Check[] = [
@@ -93,6 +95,31 @@ async function main(): Promise<void> {
         ok: false,
       },
       {
+        invariant: 'I2',
+        what: 'confirmed seats whose booking is not confirmed',
+        found: await countOf(db, 'seats', [
+          { $match: { journeyId, status: 'confirmed' } },
+          { $lookup: { from: 'bookings', localField: 'bookingId', foreignField: '_id', as: 'b' } },
+          { $match: { $expr: { $ne: [{ $arrayElemAt: ['$b.status', 0] }, 'confirmed'] } } },
+        ]),
+        ok: false,
+      },
+      {
+        // The amount itself is checked by the API against the gateway; MongoDB
+        // only shows that no booking was confirmed without a payment.
+        invariant: 'I5',
+        what: 'confirmed bookings with no payment recorded',
+        found: await bookings.countDocuments({ journeyId, status: 'confirmed', razorpayPaymentId: { $exists: false } }),
+        ok: false,
+      },
+      {
+        // Money taken must end as a ticket or a refund.
+        invariant: 'I6',
+        what: 'paid bookings neither confirmed nor refunded',
+        found: await bookings.countDocuments({ journeyId, razorpayPaymentId: { $type: 'string' }, status: { $nin: ['confirmed', 'refunded'] } }),
+        ok: false,
+      },
+      {
         invariant: '-',
         what: 'live bookings with no seat pointing to them',
         found: await countOf(db, 'bookings', [
@@ -136,6 +163,7 @@ async function main(): Promise<void> {
       totalSeats,
       seats: seatCounts,
       liveBookings,
+      paidBookings,
       bookings: bookingCounts,
       checks,
       claimsPerSecond,
@@ -146,7 +174,7 @@ async function main(): Promise<void> {
       console.log(`journey ${report.journeyId}: ${totalSeats} seats`);
       console.log('seats by status:   ', seatCounts);
       console.log('bookings by status:', bookingCounts);
-      console.log(`live bookings: ${liveBookings}`);
+      console.log(`live bookings: ${liveBookings}, paid bookings: ${paidBookings}`);
       console.log(`claims per second: max ${claimsPerSecond.max} over ${claimsPerSecond.secondsWithClaims} s`);
       console.table(checks.map((c) => ({ invariant: c.invariant, check: c.what, found: c.found, result: c.ok ? 'pass' : 'FAIL' })));
     }

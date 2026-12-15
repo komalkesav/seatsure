@@ -1,0 +1,120 @@
+﻿{
+  "journeyId": "6b19485c9cdf0a8e47a69b94",
+  "totalSeats": 1000,
+  "seats": {
+    "confirmed": 879,
+    "free": 121
+  },
+  "liveBookings": 879,
+  "paidBookings": 1000,
+  "bookings": {
+    "cancelled": 1486,
+    "confirmed": 879,
+    "expired": 250,
+    "refunded": 121
+  },
+  "checks": [
+    {
+      "invariant": "I1",
+      "what": "seats claimed by more than one live booking",
+      "found": 0,
+      "ok": true
+    },
+    {
+      "invariant": "I1",
+      "what": "held or confirmed seats whose booking is not live or not the holder’s",
+      "found": 0,
+      "ok": true
+    },
+    {
+      "invariant": "I2",
+      "what": "confirmed bookings without a confirmed seat pointing back",
+      "found": 0,
+      "ok": true
+    },
+    {
+      "invariant": "I3",
+      "what": "held + confirmed seats beyond the seats in the journey",
+      "found": 0,
+      "ok": true
+    },
+    {
+      "invariant": "I4",
+      "what": "users with more than one live booking",
+      "found": 0,
+      "ok": true
+    },
+    {
+      "invariant": "I2",
+      "what": "confirmed seats whose booking is not confirmed",
+      "found": 0,
+      "ok": true
+    },
+    {
+      "invariant": "I5",
+      "what": "confirmed bookings with no payment recorded",
+      "found": 0,
+      "ok": true
+    },
+    {
+      "invariant": "I6",
+      "what": "paid bookings neither confirmed nor refunded",
+      "found": 0,
+      "ok": true
+    },
+    {
+      "invariant": "-",
+      "what": "live bookings with no seat pointing to them",
+      "found": 0,
+      "ok": true
+    }
+  ],
+  "claimsPerSecond": {
+    "max": 429,
+    "secondsWithClaims": 25,
+    "series": [
+      27,
+      63,
+      88,
+      124,
+      145,
+      150,
+      249,
+      34,
+      256,
+      429,
+      271,
+      139,
+      159,
+      282,
+      64,
+      28,
+      26,
+      12,
+      36,
+      37,
+      36,
+      22,
+      14,
+      37,
+      8
+    ]
+  },
+  "indexUse": {
+    "seats": {
+      "_id_": 3377,
+      "bookingId_1": 2463,
+      "journeyId_1_coach_1_number_1": 1,
+      "status_1_holdExpiresAt_1": 1504,
+      "journeyId_1_class_1_status_1_coach_1_number_1": 4857
+    },
+    "bookings": {
+      "createdAt_1": 23,
+      "razorpayOrderId_1": 1046,
+      "one_live_booking_per_journey": 2000,
+      "userId_1_idempotencyKey_1": 0,
+      "_id_": 6444,
+      "razorpayPaymentId_1": 2
+    }
+  }
+}

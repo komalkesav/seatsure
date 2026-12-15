@@ -1,0 +1,107 @@
+﻿{
+  "journeyId": "6b2182b351640c756e36e947",
+  "totalSeats": 1000,
+  "seats": {
+    "held": 29,
+    "free": 971
+  },
+  "liveBookings": 29,
+  "paidBookings": 0,
+  "bookings": {
+    "pending_payment": 29
+  },
+  "checks": [
+    {
+      "invariant": "I1",
+      "what": "seats claimed by more than one live booking",
+      "found": 0,
+      "ok": true
+    },
+    {
+      "invariant": "I1",
+      "what": "held or confirmed seats whose booking is not live or not the holder’s",
+      "found": 0,
+      "ok": true
+    },
+    {
+      "invariant": "I2",
+      "what": "confirmed bookings without a confirmed seat pointing back",
+      "found": 0,
+      "ok": true
+    },
+    {
+      "invariant": "I3",
+      "what": "held + confirmed seats beyond the seats in the journey",
+      "found": 0,
+      "ok": true
+    },
+    {
+      "invariant": "I4",
+      "what": "users with more than one live booking",
+      "found": 0,
+      "ok": true
+    },
+    {
+      "invariant": "I2",
+      "what": "confirmed seats whose booking is not confirmed",
+      "found": 0,
+      "ok": true
+    },
+    {
+      "invariant": "I5",
+      "what": "confirmed bookings with no payment recorded",
+      "found": 0,
+      "ok": true
+    },
+    {
+      "invariant": "I6",
+      "what": "paid bookings neither confirmed nor refunded",
+      "found": 0,
+      "ok": true
+    },
+    {
+      "invariant": "-",
+      "what": "live bookings with no seat pointing to them",
+      "found": 0,
+      "ok": true
+    }
+  ],
+  "claimsPerSecond": {
+    "max": 5,
+    "secondsWithClaims": 15,
+    "series": [
+      1,
+      1,
+      1,
+      1,
+      2,
+      1,
+      1,
+      5,
+      1,
+      2,
+      5,
+      5,
+      1,
+      1,
+      1
+    ]
+  },
+  "indexUse": {
+    "seats": {
+      "journeyId_1_coach_1_number_1": 1,
+      "bookingId_1": 32,
+      "status_1_holdExpiresAt_1": 39,
+      "_id_": 58,
+      "journeyId_1_class_1_status_1_coach_1_number_1": 31
+    },
+    "bookings": {
+      "razorpayOrderId_1": 0,
+      "razorpayPaymentId_1": 2,
+      "_id_": 31,
+      "userId_1_idempotencyKey_1": 0,
+      "createdAt_1": 38,
+      "one_live_booking_per_journey": 0
+    }
+  }
+}

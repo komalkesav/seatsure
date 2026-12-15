@@ -1,0 +1,206 @@
+{
+  "note": "ms is the API's own time per request (from the request log), without time spent in the network or in k6",
+  "lines": 37604,
+  "notJson": 0,
+  "firstAt": "2026-12-09T12:41:12.215Z",
+  "lastAt": "2026-12-09T12:43:25.287Z",
+  "requests": 36521,
+  "routes": [
+    {
+      "route": "GET /api/journeys/:id/queue 200",
+      "count": 24249,
+      "msMedian": 3,
+      "msP95": 188,
+      "msP99": 1803,
+      "msMax": 2373
+    },
+    {
+      "route": "POST /api/journeys/:id/queue 200",
+      "count": 3000,
+      "msMedian": 2,
+      "msP95": 4,
+      "msP99": 7,
+      "msMax": 32
+    },
+    {
+      "route": "POST /api/bookings 409",
+      "count": 2000,
+      "msMedian": 7503,
+      "msP95": 7894,
+      "msP99": 7918,
+      "msMax": 9083
+    },
+    {
+      "route": "POST /api/journeys/:id/waitlist 409",
+      "count": 1750,
+      "msMedian": 7101,
+      "msP95": 7725,
+      "msP99": 7788,
+      "msMax": 9645
+    },
+    {
+      "route": "POST /api/payments/webhook 200",
+      "count": 1059,
+      "msMedian": 3811,
+      "msP95": 7507,
+      "msP99": 7805,
+      "msMax": 11131
+    },
+    {
+      "route": "GET /api/waitlist 200",
+      "count": 1037,
+      "msMedian": 5,
+      "msP95": 9,
+      "msP99": 17,
+      "msMax": 34
+    },
+    {
+      "route": "POST /api/bookings/:id/pay 200",
+      "count": 1009,
+      "msMedian": 4417,
+      "msP95": 4916,
+      "msP99": 4970,
+      "msMax": 5134
+    },
+    {
+      "route": "POST /api/fake-gateway/pay 200",
+      "count": 1009,
+      "msMedian": 0,
+      "msP95": 1,
+      "msP99": 1,
+      "msMax": 6
+    },
+    {
+      "route": "POST /api/bookings 201",
+      "count": 1000,
+      "msMedian": 6775,
+      "msP95": 7755,
+      "msP99": 8612,
+      "msMax": 8677
+    },
+    {
+      "route": "POST /api/journeys/:id/waitlist 201",
+      "count": 250,
+      "msMedian": 12203,
+      "msP95": 12402,
+      "msP99": 12504,
+      "msMax": 12507
+    },
+    {
+      "route": "POST /api/bookings 429",
+      "count": 157,
+      "msMedian": 116,
+      "msP95": 183,
+      "msP99": 184,
+      "msMax": 184
+    },
+    {
+      "route": "GET /api/health 200",
+      "count": 1,
+      "msMedian": 7,
+      "msP95": 7,
+      "msP99": 7,
+      "msMax": 7
+    }
+  ],
+  "peakInFlight": {
+    "all": 2000,
+    "byRoute": {
+      "POST /api/journeys/:id/waitlist": 1864,
+      "POST /api/bookings": 1622,
+      "GET /api/journeys/:id/queue": 564,
+      "POST /api/payments/webhook": 449,
+      "POST /api/bookings/:id/pay": 375,
+      "POST /api/journeys/:id/queue": 7,
+      "GET /api/waitlist": 5,
+      "GET /api/health": 1,
+      "POST /api/fake-gateway/pay": 1
+    }
+  },
+  "bookingsStartedPerSecond": {
+    "fromSecond": 38,
+    "counts": [
+      19,
+      69,
+      132,
+      155,
+      189,
+      247,
+      101,
+      165,
+      299,
+      352,
+      186,
+      220,
+      183,
+      237,
+      70,
+      57,
+      111,
+      140,
+      119,
+      67,
+      28,
+      10,
+      0,
+      0,
+      1
+    ]
+  },
+  "bookingsFinishedPerSecond": {
+    "fromSecond": 38,
+    "counts": [
+      7,
+      56,
+      72,
+      14,
+      28,
+      26,
+      58,
+      39,
+      63,
+      90,
+      160,
+      122,
+      132,
+      133,
+      20,
+      362,
+      396,
+      307,
+      284,
+      301,
+      324,
+      153,
+      9,
+      0,
+      1
+    ]
+  },
+  "preQueueOpened": [
+    {
+      "at": "2026-12-09T12:41:51.421Z",
+      "placed": 3000,
+      "ms": 21
+    }
+  ],
+  "admissions": {
+    "rounds": 12,
+    "admitted": 3000,
+    "skipped": 0,
+    "firstAt": "2026-12-09T12:41:51.425Z",
+    "lastAt": "2026-12-09T12:42:04.618Z"
+  },
+  "payments": {
+    "confirmed": 913,
+    "refunded": 146
+  },
+  "otherMessages": {
+    "info payment handled": 1059,
+    "info admissions": 12,
+    "info sweep": 9,
+    "warn PAYMENTS=fake: an in-memory gateway stands in for Razorpay, for load tests only; no money moves": 1,
+    "info listening": 1,
+    "info pre-queue opened": 1
+  }
+}

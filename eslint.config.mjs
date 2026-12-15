@@ -4,7 +4,8 @@ import tseslint from 'typescript-eslint';
 
 export default defineConfig(
   // harness/ is the frozen stage 1 and 2 code; loadtest/ runs in k6, not Node.
-  { ignores: ['**/node_modules/', '**/dist/', 'harness/', 'loadtest/', 'results/'] },
+  // .claude/ holds Claude Code's worktrees (other checkouts of this repo) and settings.
+  { ignores: ['**/node_modules/', '**/dist/', 'harness/', 'loadtest/', 'results/', '.claude/'] },
   js.configs.recommended,
   tseslint.configs.recommended,
   {

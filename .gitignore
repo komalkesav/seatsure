@@ -4,3 +4,9 @@ node_modules/
 keys/
 dist/
 coverage/
+# Stage 8 raw run output: too big for git. Each run folder keeps small extracts.
+results/stage8/**/*.full.log
+results/stage8/**/*.cpuprofile
+# Claude Code: per-session git worktrees and local settings, never project code.
+.claude/worktrees/
+.claude/settings.local.json

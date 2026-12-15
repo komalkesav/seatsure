@@ -39,6 +39,19 @@ const Env = z.object({
   WAITLIST_CAP_PERCENT: z.coerce.number().int().min(0).max(100).default(25),
   // Seat changes are sent to open seat maps in one batch per journey this often (MICRO_DESIGN section 9).
   LIVE_FLUSH_MS: z.coerce.number().int().positive().default(250),
+  // "off" only to measure what live seat updates cost (stage 8).
+  LIVE_UPDATES: z.enum(['on', 'off']).default('on'),
+  // "fake" only for load tests: an in-memory gateway stands in for Razorpay, so
+  // no money moves. The webhook, confirm and refund code are the real ones.
+  PAYMENTS: z.enum(['razorpay', 'fake']).default('razorpay'),
+}).superRefine((env, ctx) => {
+  if (env.PAYMENTS !== 'fake') return;
+  const refuse = (message: string) => ctx.addIssue({ code: 'custom', message });
+  // Real keys next to the fake would make it unclear which one took a payment.
+  if (env.RAZORPAY_KEY_ID || env.RAZORPAY_KEY_SECRET) refuse('PAYMENTS=fake refuses to run while RAZORPAY_KEY_ID or RAZORPAY_KEY_SECRET is set');
+  if (!env.RAZORPAY_WEBHOOK_SECRET) refuse('PAYMENTS=fake needs RAZORPAY_WEBHOOK_SECRET: the load test signs its webhooks with it');
+  // The fake keeps its orders in one process's memory.
+  if (env.API_WORKERS > 1) refuse('PAYMENTS=fake needs API_WORKERS=1');
 });
 
 export type Config = z.infer<typeof Env>;
