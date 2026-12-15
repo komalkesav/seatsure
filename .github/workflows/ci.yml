@@ -46,9 +46,19 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - name: API tests (Jest, real replica set and Redis)
-        run: npm test
+        # The github-actions reporter turns each failed test into an annotation.
+        run: |
+          set -o pipefail
+          npm test -- --reporters=default --reporters=github-actions 2>&1 | tee jest.log
         env:
           TEST_REDIS_URL: redis://127.0.0.1:6379
+      - name: Show the end of the API test output
+        if: failure()
+        # Job logs need a GitHub login to read; annotations do not. One
+        # annotation with the last lines (colours removed, newlines as %0A).
+        run: |
+          tail -n 80 jest.log | sed -e 's/\x1b\[[0-9;]*m//g' -e 's/%/%25/g' -e 's/\r//g' \
+            | awk 'BEGIN { printf "::error title=API test output::" } { printf "%s%%0A", $0 } END { print "" }'
       - name: Web tests (Vitest)
         run: npm run test:web
       - name: Build the API
