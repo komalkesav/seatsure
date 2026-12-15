@@ -48,7 +48,14 @@ export interface TestAppOptions {
 export async function startTestApp(name: string, opts: TestAppOptions = {}): Promise<TestContext> {
   const url = process.env.TEST_MONGO_URL;
   if (!url) throw new Error('TEST_MONGO_URL is not set; run the tests through jest');
-  const redisUrl = opts.redisUrl ?? process.env.TEST_REDIS_URL ?? 'redis://127.0.0.1:6379';
+  // A test that does not ask for Redis gets an address where nothing listens.
+  // Given a real one, the client would connect on its first command
+  // (lazyConnect), part-way through the test, and from then on the sold-out
+  // shortcut would turn users away before they write a booking. Whether it did
+  // would depend on the machine's speed: in CI it did, and claim.test.ts counted
+  // 40 cancelled bookings instead of 150 (stage 9).
+  const realRedis = opts.redisUrl ?? process.env.TEST_REDIS_URL ?? 'redis://127.0.0.1:6379';
+  const redisUrl = opts.redis || opts.redisUrl ? realRedis : 'redis://127.0.0.1:1';
   // The driver loads Node's os module with a dynamic import(), which Jest's
   // sandbox refuses; without it the handshake is empty and the server rejects
   // it. Handing the module over directly avoids the import.
