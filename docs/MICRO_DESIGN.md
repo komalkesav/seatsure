@@ -225,3 +225,9 @@ Purpose: let users in at a rate the database can take, in the order they arrived
 - EC2: one small instance, security group open on 80 and 443 only, HTTPS if a domain is available. Check the current AWS free-tier terms before creating it, and stop the instance when not in use.
 - Razorpay webhook URL points to the deployed HTTPS address.
 - A smoke test script that registers, logs in, books and checks health, run after each deploy.
+- As built (stage 9, a demo by the owner's choice on 2026-12-16: no AWS; for the owner to confirm where it differs):
+  - **No deployment:** no EC2, no `deploy.yml`, no HTTPS, no webhook at a public address.
+  - The whole app is `docker-compose.prod.yml` (`docker-compose.yml` stays the development databases): `mongo` (8.2, not 7.x, because the tests run on 8.2.6), a one-shot `mongo-init` (`deploy/mongo-init.js`, member address `mongo:27017`), `redis` (7.4, no saving to disk), `api`, `web`. Only `web` has a host port (`WEB_PORT`, 80 by default).
+  - The API image runs compiled JavaScript (`npm run build -w api`, `node dist/api/src/server.js`) as user `node`; the seed script is compiled with it. The page image is `nginxinc/nginx-unprivileged` with `web/nginx.conf`.
+  - Nginx: gzip for JSON, JS and CSS; WebSocket upgrade on `/socket.io/`; overwrites `X-Forwarded-For` (the API trusts one hop, `TRUST_PROXY=1`); looks the API up through Docker's DNS every 10 s.
+  - CI has two jobs: `checks` (as planned, Redis as a service container, MongoDB from mongodb-memory-server) and `containers` (builds the images, starts the compose file, seeds, runs `scripts/smoke.ts` through Nginx). The smoke test also opens a live socket and cancels its booking.
