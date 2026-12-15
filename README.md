@@ -44,6 +44,7 @@ Every number here comes from a results file; each file says what ran, on what ma
 | 5 | With the queue, claims reached MongoDB at the configured rate instead of the arrival rate | `RESULTS-stage5.md` |
 | 6 | How fast the seat map is usable on the production build (one laptop) | `results/stage6/page-readiness.md` |
 | 7 | A booking in one browser tab showing on another tab's seat map (one laptop, loopback) | `results/stage7/two-window.md` |
+| 8 | The full flow under load (queue, booking, a fake payment gateway, waitlist): every invariant check passed after every run. With the queue in front, mongod used 37.5 and 38.9 s of CPU while about 200,000 users went through the queue, against 155.1 s for 34,089 attempts in stage 3. The laptop could not get 200,000 users to the server within 60 s | `RESULTS-stage8.md` |
 
 The tests (`api/test`, `web/test`) check the invariants in `docs/ARCHITECTURE.md` against a real MongoDB replica set: for example 200 users at once for 50 seats give exactly 50 holds. CI runs them on every pull request (`.github/workflows/ci.yml`).
 
